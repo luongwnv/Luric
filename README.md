@@ -20,25 +20,45 @@ The following screenshots were captured on a Hi-Res player. Track information, a
 
 ### Library and navigation
 
-| Songs and mini player | Albums | Artists | Favorites |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/01-library-songs.png" width="220" alt="Songs library with mini player"> | <img src="docs/screenshots/08-library-albums.png" width="220" alt="Album library"> | <img src="docs/screenshots/09-library-artists.png" width="220" alt="Artist library"> | <img src="docs/screenshots/10-library-favorites.png" width="220" alt="Favorites library"> |
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/01-library-songs.png" width="220" height="391" alt="Songs and mini player"><br>Songs and mini player</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/08-library-albums.png" width="220" height="391" alt="Albums"><br>Albums</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/09-library-artists.png" width="220" height="391" alt="Artists"><br>Artists</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/10-library-favorites.png" width="220" height="391" alt="Favorites"><br>Favorites</td>
+  </tr>
+</table>
 
-| Navigation | Search | Track options | Album details |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/02-navigation-drawer.png" width="220" alt="Navigation drawer"> | <img src="docs/screenshots/11-search.png" width="220" alt="Search drawer"> | <img src="docs/screenshots/12-track-options.png" width="220" alt="Track options drawer"> | <img src="docs/screenshots/13-album-details.png" width="220" alt="Album details"> |
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/02-navigation-drawer.png" width="220" height="391" alt="Navigation"><br>Navigation</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/11-search.png" width="220" height="391" alt="Search"><br>Search</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/12-track-options.png" width="220" height="391" alt="Track options"><br>Track options</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/13-album-details.png" width="220" height="391" alt="Album details"><br>Album details</td>
+  </tr>
+</table>
 
 ### Playback
 
-| Now playing | Playback queue | Other app playback | Other app queue |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/03-now-playing.png" width="220" alt="Local music playback"> | <img src="docs/screenshots/04-playback-queue.png" width="220" alt="Playback queue"> | <img src="docs/screenshots/15-external-playback.png" width="220" alt="Playback from another app"> | <img src="docs/screenshots/16-external-queue.png" width="220" alt="Unavailable external queue"> |
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/03-now-playing.png" width="220" height="391" alt="Now playing"><br>Now playing</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/04-playback-queue.png" width="220" height="391" alt="Playback queue"><br>Playback queue</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/15-external-playback.png" width="220" height="391" alt="Other app playback"><br>Other app playback</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/16-external-queue.png" width="220" height="391" alt="Other app queue"><br>Other app queue</td>
+  </tr>
+</table>
 
 ### Audio settings
 
-| Equalizer | EQ profiles | Save a profile | AMP settings |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/05-equalizer.png" width="220" alt="Equalizer"> | <img src="docs/screenshots/06-eq-profiles.png" width="220" alt="Equalizer profiles"> | <img src="docs/screenshots/14-save-eq-profile.png" width="220" alt="Save an equalizer profile"> | <img src="docs/screenshots/07-amp.png" width="220" alt="AMP settings shortcuts"> |
+<table>
+  <tr>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/05-equalizer.png" width="220" height="391" alt="Equalizer"><br>Equalizer</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/06-eq-profiles.png" width="220" height="391" alt="EQ profiles"><br>EQ profiles</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/14-save-eq-profile.png" width="220" height="391" alt="Save a profile"><br>Save a profile</td>
+    <td align="center" valign="top" width="25%"><img src="docs/screenshots/07-amp.png" width="220" height="391" alt="AMP settings"><br>AMP settings</td>
+  </tr>
+</table>
 
 ## Get started
 
