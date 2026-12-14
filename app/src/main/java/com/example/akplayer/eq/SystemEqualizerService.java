@@ -1,4 +1,4 @@
-package com.example.akplayer;
+package com.example.akplayer.eq;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -12,9 +12,14 @@ import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
-/** Owns one output-mix effect, independently of the player and activity lifetime. */
+import com.example.akplayer.MainActivity;
+import com.example.akplayer.R;
+
+/**
+ * Owns one output-mix effect, independently of the player and activity lifetime.
+ */
 public class SystemEqualizerService extends Service {
-    static final String SHOW_EQ = "com.example.akplayer.SHOW_EQ";
+    public static final String SHOW_EQ = "com.example.akplayer.SHOW_EQ";
     private static final String CHANNEL = "system_equalizer";
     private static final int NOTIFICATION = 20;
     private final LocalBinder binder = new LocalBinder();
@@ -22,37 +27,43 @@ public class SystemEqualizerService extends Service {
     private SharedPreferences preferences;
     private boolean foregroundActive;
 
-    final class LocalBinder extends Binder {
-        SystemEqualizerService getService() { return SystemEqualizerService.this; }
+    public final class LocalBinder extends Binder {
+        public SystemEqualizerService getService() {
+            return SystemEqualizerService.this;
+        }
     }
 
-    @Override public void onCreate() {
+    @Override
+    public void onCreate() {
         super.onCreate();
         preferences = getSharedPreferences(EqPreferences.FILE, MODE_PRIVATE);
         // Opening the library while EQ is off must not attach an output-mix effect.
         if (preferences.getBoolean("eq_enabled", false)) retryEqualizer();
     }
 
-    DeviceEqualizer getEqualizer() { return equalizer; }
+    public DeviceEqualizer getEqualizer() {
+        return equalizer;
+    }
 
-    void restoreIfEnabled() {
+    public void restoreIfEnabled() {
         if (preferences.getBoolean("eq_enabled", false) && !foregroundActive) setEqEnabled(true);
     }
 
-    void retryEqualizer() {
+    public void retryEqualizer() {
         if (equalizer != null) return;
         try {
             // Session zero is the output mix. Never silently fall back to a local session.
             equalizer = new DeviceEqualizer(0);
             EqPreferences.apply(preferences, equalizer);
-            if (equalizer.setEnabled(false) != 0) throw new IllegalStateException("Cannot disable EQ");
+            if (equalizer.setEnabled(false) != 0)
+                throw new IllegalStateException("Cannot disable EQ");
         } catch (RuntimeException e) {
             releaseEqualizer();
             Log.w("CrimsonEQ", "System output EQ is unavailable", e);
         }
     }
 
-    void setEqEnabled(boolean enabled) {
+    public void setEqEnabled(boolean enabled) {
         if (enabled && equalizer == null) retryEqualizer();
         if (equalizer == null || !equalizer.hasControl())
             throw new IllegalStateException("System EQ control is unavailable");
@@ -85,7 +96,8 @@ public class SystemEqualizerService extends Service {
             throw new IllegalStateException("System EQ did not accept the change");
     }
 
-    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
         if (!preferences.getBoolean("eq_enabled", false)) {
             stopSelf(startId);
             return START_NOT_STICKY;
@@ -125,13 +137,20 @@ public class SystemEqualizerService extends Service {
         foregroundActive = true;
     }
 
-    @Override public IBinder onBind(Intent intent) { return binder; }
-
-    private void releaseEqualizer() {
-        if (equalizer != null) { equalizer.release(); equalizer = null; }
+    @Override
+    public IBinder onBind(Intent intent) {
+        return binder;
     }
 
-    @Override public void onDestroy() {
+    private void releaseEqualizer() {
+        if (equalizer != null) {
+            equalizer.release();
+            equalizer = null;
+        }
+    }
+
+    @Override
+    public void onDestroy() {
         releaseEqualizer();
         super.onDestroy();
     }

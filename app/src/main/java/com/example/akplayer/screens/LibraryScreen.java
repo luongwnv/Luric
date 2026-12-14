@@ -1,0 +1,348 @@
+package com.example.akplayer.screens;
+
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.example.akplayer.app.Screen;
+import com.example.akplayer.app.ScreenHost;
+import com.example.akplayer.online.OnlineItem;
+import com.example.akplayer.online.Section;
+import com.example.akplayer.online.YouTube;
+import com.example.akplayer.playback.OnlineStore;
+import com.example.akplayer.playback.Song;
+import com.example.akplayer.ui.Palette;
+import com.example.akplayer.ui.PlayerIcon;
+import com.example.akplayer.ui.RefreshSpinner;
+import com.example.akplayer.ui.Rows;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public final class LibraryScreen extends Screen {
+    private final SectionFeed feed;
+    private String category = "HOME", localView = "SONGS", query = "";
+    private List<Section> homeSections;
+    private boolean homeLoading;
+    private String homeError;
+    private boolean homeStale;
+    private String downloadSig = "";
+
+    public LibraryScreen(ScreenHost host) {
+        super(host);
+        feed = new SectionFeed(host);
+    }
+
+    public String category() {
+        return category;
+    }
+
+    public void setCategory(String value) {
+        category = value;
+    }
+
+    public void clearQuery() {
+        query = "";
+    }
+
+    public boolean isHomeStale() {
+        return homeStale;
+    }
+
+    public void setHomeStale(boolean stale) {
+        homeStale = stale;
+    }
+
+    @Override
+    public void show() {
+        nav.clearBackStack();
+        nav.setCurrent(this);
+        nav.external().setQueueOpen(false);
+        nav.setEqualizerShown(false);
+        nav.setAmpShown(false);
+        nav.setExternalShown(false);
+        nav.releaseExternal();
+        nav.setPlayerShown(false);
+        nav.base();
+        nav.setHomeShown(true);
+        boolean home = category.equals("HOME"), local = category.equals("LOCAL");
+        LinearLayout header = ui.row();
+        header.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0);
+        ui.add(header, ui.icon("hamburger", true, host.menu::show, "Menu"), 40, 48);
+        ui.weighted(header, new View(activity));
+        ui.add(header, ui.icon("search", true, this::showSearch, "Search"), 40, 48);
+        ui.add(root(), header, -1, 56);
+        LinearLayout title = ui.row();
+        title.setPadding(ui.dp(22), 0, ui.dp(22), 0);
+        TextView lib = ui.text(home ? greeting() : countLabel(), 15, Palette.MUTED);
+        lib.setLetterSpacing(.16f);
+        ui.weighted(title, lib);
+        PlayerIcon refresh = ui.iconAt("refresh", 1.1f, () -> {
+        }, "Refresh");
+        host.spinner.attach(refresh);
+        refresh.setOnClickListener(v -> {
+            if (home) reloadHome();
+            else {
+                RefreshSpinner.spin(refresh, true);
+                host.library.request();
+            }
+        });
+        ui.add(title, refresh, 40, 40);
+        ui.add(root(), title, -1, 48);
+        HorizontalScrollView tabScroll = new HorizontalScrollView(activity);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout tabrow = ui.row();
+        tabrow.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+        TextView selectedTab = null;
+        for (String name : new String[]{"HOME", "LOCAL", "PLAYLISTS", "FAVORITES", "DOWNLOADS"}) {
+            TextView t = ui.button(name, 14, () -> {
+                category = name;
+                query = "";
+                show();
+            });
+            t.setTextColor(category.equals(name) ? Palette.WHITE : Palette.MUTED);
+            t.setTypeface(null, Typeface.BOLD);
+            t.setLetterSpacing(.08f);
+            t.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+            ui.add(tabrow, t, -2, 44);
+            if (category.equals(name)) selectedTab = t;
+        }
+        tabScroll.addView(tabrow);
+        ui.add(root(), tabScroll, -1, 44);
+        ui.divider(root());
+        if (selectedTab != null) {
+            TextView sel = selectedTab;
+            tabScroll.post(() -> {
+                if (sel.getRight() > tabScroll.getWidth())
+                    tabScroll.scrollTo(sel.getRight() - tabScroll.getWidth() + ui.dp(12), 0);
+            });
+        }
+        LinearLayout actions = ui.row();
+        actions.setPadding(ui.dp(16), 0, ui.dp(18), 0);
+        if (home) {
+            HorizontalScrollView chipScroll = new HorizontalScrollView(activity);
+            chipScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout chips = ui.row();
+            ui.chip(chips, "MOODS & GENRES", false, () -> nav.openMoods());
+            ui.chip(chips, "NEW RELEASES", false, () -> nav.openBrowse("FEmusic_new_releases", null, "New releases"));
+            ui.chip(chips, "CHARTS", false, () -> nav.openBrowse("FEmusic_charts", null, "Charts"));
+            chipScroll.addView(chips);
+            actions.addView(chipScroll, new LinearLayout.LayoutParams(-1, -1));
+        } else if (category.equals("PLAYLISTS")) {
+            ui.iconChip(actions, "plus_bold", "NEW PLAYLIST", () -> host.playlists.namePlaylist("NEW PLAYLIST", "", "CREATE", name -> {
+                String id = pb.store.createPlaylist(name, new ArrayList<>());
+                nav.openPlaylist(id);
+            }));
+            actions.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1));
+        } else {
+            if (local) {
+                for (String v : new String[]{"SONGS", "ALBUMS", "ARTISTS"})
+                    ui.chip(actions, v, localView.equals(v), () -> {
+                        localView = v;
+                        show();
+                    });
+                actions.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1));
+            } else actions.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1));
+            LinearLayout playAll = ui.row();
+            playAll.setGravity(Gravity.CENTER);
+            PlayerIcon playAllIcon = ui.compactIcon("play", true, () -> {
+            }, "Play all");
+            playAllIcon.setClickable(false);
+            ui.add(playAll, playAllIcon, 32, 48);
+            TextView playAllLabel = ui.text("PLAY ALL", 13, Palette.WHITE);
+            ui.add(playAll, playAllLabel, -2, 48);
+            playAll.setContentDescription("Play all");
+            playAll.setOnClickListener(v -> {
+                ArrayList<Song> list = filtered();
+                if (!list.isEmpty()) nav.playList(list, 0);
+            });
+            ui.add(actions, playAll, -2, 48);
+        }
+        ui.add(root(), actions, -1, 48);
+        Rows rows = new Rows(ui, images);
+        if (home) fillOnlineHome(rows);
+        else if (category.equals("PLAYLISTS")) renderPlaylists(rows);
+        else renderList(rows);
+        host.spinner.restore(home && homeLoading);
+        root().addView(rows.listView(), new LinearLayout.LayoutParams(-1, 0, 1));
+        host.mini.showHome();
+    }
+
+    private String greeting() {
+        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        return h < 12 ? "GOOD MORNING" : h < 18 ? "GOOD AFTERNOON" : "GOOD EVENING";
+    }
+
+    private String countLabel() {
+        if (category.equals("PLAYLISTS")) {
+            int n = pb.store.playlists().size();
+            return n + (n == 1 ? " PLAYLIST" : " PLAYLISTS");
+        }
+        if (category.equals("DOWNLOADS"))
+            return pb.store.downloads().size() + " TRACKS  -  " + (pb.downloadedBytes() / (1024 * 1024)) + " MB";
+        return filtered().size() + " TRACKS" + (query.isEmpty() ? "" : " - " + query);
+    }
+
+    private ArrayList<Song> filtered() {
+        ArrayList<Song> out = new ArrayList<>();
+        String q = query.toLowerCase(Locale.ROOT);
+        if (category.equals("DOWNLOADS")) {
+            for (Song s : pb.pendingDownloads()) out.add(s);
+            for (Song s : pb.store.downloads()) {
+                String all = (s.title + " " + s.artist + " " + s.album).toLowerCase(Locale.ROOT);
+                if (all.contains(q)) out.add(s);
+            }
+            return out;
+        }
+        for (Song s : host.library.songs()) {
+            if (category.equals("FAVORITES") && !host.library.favorites().contains("" + s.id))
+                continue;
+            String all = (s.title + " " + s.artist + " " + s.album).toLowerCase(Locale.ROOT);
+            if (all.contains(q)) out.add(s);
+        }
+        if (category.equals("FAVORITES")) for (Song s : pb.store.favorites()) {
+            String all = (s.title + " " + s.artist + " " + s.album).toLowerCase(Locale.ROOT);
+            if (all.contains(q)) out.add(s);
+        }
+        return out;
+    }
+
+    private void renderList(Rows rows) {
+        ArrayList<Song> list = filtered();
+        if (list.isEmpty()) {
+            rows.view(ui.message(category.equals("DOWNLOADS") ? "No downloads yet. Open a song's options and choose Download to keep it on this device." : host.library.songs().isEmpty() && category.equals("LOCAL") ? "No music found. Grant access and add music to your device." : "No results.", null, null));
+            return;
+        }
+        boolean grouped = category.equals("LOCAL") && !localView.equals("SONGS"), albums = localView.equals("ALBUMS");
+        if (grouped) {
+            LinkedHashMap<String, ArrayList<Song>> groups = new LinkedHashMap<>();
+            for (Song s : list) {
+                String key = albums ? s.album : s.artist;
+                if (!groups.containsKey(key)) groups.put(key, new ArrayList<>());
+                groups.get(key).add(s);
+            }
+            for (Map.Entry<String, ArrayList<Song>> e : groups.entrySet()) {
+                Song s = e.getValue().get(0);
+                rows.item(e.getKey(), albums ? s.artist : e.getValue().size() + " tracks", s, null, () -> nav.openGroup(e.getKey(), e.getValue()), null);
+            }
+        } else for (int i = 0; i < list.size(); i++) {
+            final int index = i;
+            Song s = list.get(i);
+            String sub = s.artist + (s.album == null || s.album.isEmpty() ? "" : "  -  " + s.album);
+            if (category.equals("DOWNLOADS") && !pb.isDownloaded(s)) {
+                Integer pct = pb.downloadProgress(s);
+                sub = pct == null ? "Waiting to download" : "Downloading " + pct + "%";
+            }
+            rows.item(s.title, sub, s, null, () -> nav.tapSong(list, index), () -> host.songOptions.show(s));
+        }
+    }
+
+    private void renderPlaylists(Rows rows) {
+        List<OnlineStore.Playlist> all = pb.store.playlists();
+        if (all.isEmpty()) {
+            rows.view(ui.message("No playlists yet. Tap New playlist, or choose Add to playlist in a song's options.", null, null));
+            return;
+        }
+        for (OnlineStore.Playlist p : all) {
+            Song cover = p.songs.isEmpty() ? null : p.songs.get(0);
+            rows.item(p.name, p.songs.size() + (p.songs.size() == 1 ? " song" : " songs"), cover, null, () -> nav.openPlaylist(p.id), () -> host.playlists.playlistOptions(p.id));
+        }
+    }
+
+    public void refreshHome() {
+        if (host.drawers.isOpen()) homeStale = true;
+        else show();
+    }
+
+    private void reloadHome() {
+        homeSections = null;
+        homeError = null;
+        show();
+    }
+
+    private void fillOnlineHome(Rows rows) {
+        pb.warmOnline();
+        List<Song> history = pb.store.history();
+        if (homeSections == null) {
+            if (homeError != null) {
+                if (!history.isEmpty()) feed.songShelf(rows, "Recently played", history);
+                rows.view(ui.message("Could not load music. Check the Wi-Fi connection.", "RETRY", this::reloadHome));
+                return;
+            }
+            rows.view(host.skeletons.skeletonHome(!history.isEmpty()));
+            if (!homeLoading) {
+                homeLoading = true;
+                host.net.execute(() -> {
+                    List<Section> loaded = null;
+                    String err = null;
+                    try {
+                        loaded = withQuickPicks(YouTube.home());
+                    } catch (Exception e) {
+                        err = e.getMessage();
+                    }
+                    List<Section> result = loaded;
+                    String error = err;
+                    host.handler.post(() -> {
+                        homeLoading = false;
+                        homeSections = result;
+                        homeError = result == null ? (error == null ? "error" : error) : null;
+                        if (nav.isHomeShown() && category.equals("HOME")) refreshHome();
+                    });
+                });
+            }
+            return;
+        }
+        if (homeSections.isEmpty()) {
+            if (!history.isEmpty()) feed.songShelf(rows, "Recently played", history);
+            return;
+        }
+        feed.sections(rows, homeSections.subList(0, 1), false);
+        if (!history.isEmpty()) feed.songShelf(rows, "Recently played", history);
+        feed.sections(rows, homeSections.subList(1, homeSections.size()), false);
+    }
+
+    private List<Section> withQuickPicks(List<Section> home) {
+        List<Song> history = pb.store.history();
+        if (history.isEmpty()) return home;
+        String seed = history.get(0).videoId;
+        try {
+            ArrayList<OnlineItem> picks = new ArrayList<>();
+            for (OnlineItem item : YouTube.radio(seed, null)) {
+                if (item.isPlayable() && !seed.equals(item.videoId)) picks.add(item);
+                if (picks.size() == 20) break;
+            }
+            if (picks.size() < 4) return home;
+            ArrayList<Section> out = new ArrayList<>();
+            out.add(new Section("Quick picks", picks, true, true));
+            out.addAll(home);
+            return out;
+        } catch (Exception e) {
+            return home;
+        }
+    }
+
+    private void showSearch() {
+        boolean local = category.equals("LOCAL");
+        nav.openSearch("", local);
+    }
+
+    public void onDownloadsChanged() {
+        if (category.equals("DOWNLOADS")) {
+            StringBuilder sig = new StringBuilder();
+            for (Song d : pb.pendingDownloads())
+                sig.append(d.videoId).append(pb.downloadProgress(d)).append(',');
+            sig.append(pb.store.downloads().size());
+            String now = sig.toString();
+            if (!now.equals(downloadSig)) {
+                downloadSig = now;
+                refreshHome();
+            }
+        }
+    }
+}

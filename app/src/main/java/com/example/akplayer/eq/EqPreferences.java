@@ -1,21 +1,24 @@
-package com.example.akplayer;
+package com.example.akplayer.eq;
 
 import android.content.SharedPreferences;
+
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-/** Shared with the service; retains profiles saved by the activity before system EQ. */
-final class EqPreferences {
-    static final String FILE = "MainActivity";
+/**
+ * Shared with the service; retains profiles saved by the activity before system EQ.
+ */
+public final class EqPreferences {
+    public static final String FILE = "MainActivity";
 
-    static Set<String> profileIds(SharedPreferences prefs) {
+    public static Set<String> profileIds(SharedPreferences prefs) {
         Set<String> ids = new HashSet<>(prefs.getStringSet("eq_profile_ids", Collections.singleton("default")));
         for (EqPresets.Preset preset : EqPresets.ALL) ids.add(preset.id);
         return ids;
     }
 
-    static String profileName(SharedPreferences prefs, String id) {
+    public static String profileName(SharedPreferences prefs, String id) {
         EqPresets.Preset preset = EqPresets.find(id);
         return prefs.getString("eq_profile_name_" + id, preset == null ? "User EQ 01" : preset.name);
     }
@@ -24,11 +27,11 @@ final class EqPreferences {
         return "eq_profile_" + prefs.getString("eq_profile_selected", "default") + "_gain_" + frequency;
     }
 
-    static String draftKey(SharedPreferences prefs, int frequency) {
+    public static String draftKey(SharedPreferences prefs, int frequency) {
         return savedKey(prefs, frequency) + "_draft";
     }
 
-    static int savedGain(SharedPreferences prefs, int frequency) {
+    public static int savedGain(SharedPreferences prefs, int frequency) {
         String profile = prefs.getString("eq_profile_selected", "default");
         EqPresets.Preset preset = EqPresets.find(profile);
         int legacy = preset != null ? preset.gainAt(frequency)
@@ -36,7 +39,7 @@ final class EqPreferences {
         return prefs.getInt(savedKey(prefs, frequency), legacy);
     }
 
-    static void apply(SharedPreferences prefs, DeviceEqualizer eq) {
+    public static void apply(SharedPreferences prefs, DeviceEqualizer eq) {
         short[] range = eq.getBandLevelRange();
         for (short band = 0; band < eq.getNumberOfBands(); band++) {
             int frequency = eq.getCenterFreq(band);
@@ -45,7 +48,7 @@ final class EqPreferences {
         }
     }
 
-    static void save(SharedPreferences prefs, DeviceEqualizer eq) {
+    public static void save(SharedPreferences prefs, DeviceEqualizer eq) {
         SharedPreferences.Editor edit = prefs.edit();
         for (short band = 0; band < eq.getNumberOfBands(); band++) {
             int frequency = eq.getCenterFreq(band);
@@ -55,7 +58,7 @@ final class EqPreferences {
         edit.apply();
     }
 
-    static void revert(SharedPreferences prefs, DeviceEqualizer eq) {
+    public static void revert(SharedPreferences prefs, DeviceEqualizer eq) {
         SharedPreferences.Editor edit = prefs.edit();
         short[] range = eq.getBandLevelRange();
         for (short band = 0; band < eq.getNumberOfBands(); band++) {
@@ -67,7 +70,7 @@ final class EqPreferences {
         edit.apply();
     }
 
-    static boolean isDirty(SharedPreferences prefs, DeviceEqualizer eq) {
+    public static boolean isDirty(SharedPreferences prefs, DeviceEqualizer eq) {
         for (short band = 0; band < eq.getNumberOfBands(); band++) {
             if (eq.getBandLevel(band) != savedGain(prefs, eq.getCenterFreq(band))) return true;
         }

@@ -1,0 +1,172 @@
+package com.example.akplayer.playback;
+
+import android.content.ContentUris;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.LruCache;
+import android.util.Size;
+import android.widget.ImageView;
+
+import com.example.akplayer.R;
+import com.example.akplayer.online.Http;
+import com.example.akplayer.online.YouTube;
+
+import java.io.File;
+import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+
+import okhttp3.Cache;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+
+/**
+ * Decodes artwork off the main thread at the size it is shown, with memory and disk caches.
+ */
+public final class ImageLoader {
+    private static ImageLoader instance;
+    private final Context context;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService workers = Executors.newFixedThreadPool(3, r -> {
+        Thread t = new Thread(r, "crimson-art");
+        t.setPriority(Thread.MIN_PRIORITY + 1);
+        return t;
+    });
+    private final LruCache<String, Bitmap> memory;
+    private final OkHttpClient http;
+
+    public static synchronized ImageLoader get(Context context) {
+        if (instance == null) instance = new ImageLoader(context.getApplicationContext());
+        return instance;
+    }
+
+    private ImageLoader(Context context) {
+        this.context = context;
+        int kb = (int) (Runtime.getRuntime().maxMemory() / 1024 / 8);
+        memory = new LruCache<String, Bitmap>(kb) {
+            @Override
+            protected int sizeOf(String key, Bitmap value) {
+                return value.getByteCount() / 1024;
+            }
+        };
+        http = Http.getClient().newBuilder().cache(new Cache(new File(context.getCacheDir(), "art"), 64L * 1024 * 1024)).build();
+    }
+
+    public static String key(Song s, int px) {
+        if (s == null) return null;
+        if (s.online()) return s.artUrl == null ? null : YouTube.sized(s.artUrl, px) + "@" + px;
+        return "local:" + s.albumId + "@" + px;
+    }
+
+    public void load(ImageView view, Song s, int px) {
+        bind(view, key(s, px), () -> decode(s, px));
+    }
+
+    public void loadUrl(ImageView view, String url, int px) {
+        String sized = YouTube.sized(url, px);
+        bind(view, sized == null ? null : sized + "@" + px, () -> fetch(sized, px));
+    }
+
+    public void bitmap(Song s, int px, Consumer<Bitmap> done) {
+        String key = key(s, px);
+        if (key == null) {
+            done.accept(null);
+            return;
+        }
+        Bitmap hit = memory.get(key);
+        if (hit != null) {
+            done.accept(hit);
+            return;
+        }
+        workers.execute(() -> {
+            Bitmap b = decode(s, px);
+            if (b != null) memory.put(key, b);
+            main.post(() -> done.accept(b));
+        });
+    }
+
+    private interface Decoder {
+        Bitmap run();
+    }
+
+    private void bind(ImageView view, String key, Decoder decoder) {
+        view.setTag(R.id.art_key, key);
+        if (key == null) {
+            view.setImageDrawable(null);
+            return;
+        }
+        Bitmap hit = memory.get(key);
+        if (hit != null) {
+            view.setImageBitmap(hit);
+            return;
+        }
+        view.setImageDrawable(null);
+        workers.execute(() -> {
+            if (!key.equals(view.getTag(R.id.art_key))) return;
+            Bitmap b = null;
+            try {
+                b = decoder.run();
+            } catch (Throwable ignored) {
+            }
+            if (b != null) memory.put(key, b);
+            Bitmap result = b;
+            main.post(() -> {
+                if (key.equals(view.getTag(R.id.art_key))) view.setImageBitmap(result);
+            });
+        });
+    }
+
+    private Bitmap decode(Song s, int px) {
+        if (s.online()) return fetch(YouTube.sized(s.artUrl, px), px);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                Uri album = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, s.albumId);
+                return context.getContentResolver().loadThumbnail(album, new Size(px, px), null);
+            }
+            Uri art = ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), s.albumId);
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = context.getContentResolver().openInputStream(art)) {
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            BitmapFactory.Options options = sampled(bounds, px);
+            try (InputStream in = context.getContentResolver().openInputStream(art)) {
+                return BitmapFactory.decodeStream(in, null, options);
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Bitmap fetch(String url, int px) {
+        if (url == null) return null;
+        try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
+            if (!response.isSuccessful() || response.body() == null) return null;
+            byte[] bytes = response.body().bytes();
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sampled(bounds, px));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static BitmapFactory.Options sampled(BitmapFactory.Options bounds, int px) {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        int sample = 1;
+        while (bounds.outWidth / (sample * 2) >= px && bounds.outHeight / (sample * 2) >= px)
+            sample *= 2;
+        options.inSampleSize = sample;
+        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        return options;
+    }
+}

@@ -1,0 +1,141 @@
+package com.example.akplayer.ui;
+
+import android.graphics.Typeface;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.AbsListView;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.example.akplayer.online.OnlineItem;
+import com.example.akplayer.online.Section;
+import com.example.akplayer.playback.ImageLoader;
+import com.example.akplayer.playback.Song;
+
+import java.util.Locale;
+import java.util.function.Consumer;
+
+public final class Shelves {
+    private final Ui ui;
+    private final ImageLoader images;
+    private final Consumer<Song> options;
+
+    public Shelves(Ui ui, ImageLoader images, Consumer<Song> options) {
+        this.ui = ui;
+        this.images = images;
+        this.options = options;
+    }
+
+    public View rowGrid(Section section, Runnable[] clicks) {
+        HorizontalScrollView scroll = new SwipeScroll(ui.context());
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout strip = ui.row();
+        strip.setGravity(Gravity.TOP);
+        strip.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(8));
+        int colWidth = ui.context().getResources().getDisplayMetrics().widthPixels - ui.dp(64);
+        LinearLayout col = null;
+        for (int i = 0; i < section.items.size(); i++) {
+            if (i % 4 == 0) {
+                col = ui.column();
+                strip.addView(col, new LinearLayout.LayoutParams(colWidth, -2));
+            }
+            OnlineItem item = section.items.get(i);
+            Runnable click = clicks[i];
+            LinearLayout r = ui.row();
+            r.setPadding(ui.dp(6), 0, ui.dp(8), 0);
+            ImageView art = new ImageView(ui.context());
+            art.setBackground(ui.shape(0xff29282a, 2));
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            images.loadUrl(art, item.thumbnail, ui.dp(48));
+            ui.add(r, art, 48, 48);
+            LinearLayout texts = ui.column();
+            texts.setPadding(ui.dp(12), 0, 0, 0);
+            TextView t = ui.text(item.title, 15, Palette.WHITE);
+            t.setSingleLine();
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(t);
+            TextView sub = ui.text(item.artist != null && !item.artist.isEmpty() ? item.artist : item.subtitle, 12, Palette.MUTED);
+            sub.setSingleLine();
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(sub);
+            r.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+            r.setOnClickListener(v -> click.run());
+            if (item.isPlayable()) r.setOnLongClickListener(v -> {
+                options.accept(Song.from(item));
+                return true;
+            });
+            col.addView(r, new LinearLayout.LayoutParams(-1, ui.dp(60)));
+        }
+        scroll.addView(strip);
+        swipe(scroll, colWidth);
+        scroll.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
+        return scroll;
+    }
+
+    public View carousel(Section section, Runnable[] clicks) {
+        HorizontalScrollView scroll = new SwipeScroll(ui.context());
+        scroll.setHorizontalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
+        LinearLayout strip = ui.row();
+        strip.setGravity(Gravity.TOP);
+        strip.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(8));
+        for (int i = 0; i < section.items.size(); i++) {
+            OnlineItem item = section.items.get(i);
+            Runnable click = clicks[i];
+            LinearLayout tile = ui.column();
+            tile.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+            ImageView art = new ImageView(ui.context());
+            boolean round = OnlineItem.ARTIST.equals(item.type);
+            art.setBackground(round ? ui.oval(0xff29282a) : ui.shape(0xff29282a, 6));
+            art.setClipToOutline(true);
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            images.loadUrl(art, item.thumbnail, ui.dp(128));
+            ui.add(tile, art, 128, 128);
+            TextView t = ui.text(item.title, 14, Palette.WHITE);
+            if (round) t.setGravity(Gravity.CENTER_HORIZONTAL);
+            t.setSingleLine();
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setPadding(0, ui.dp(6), 0, 0);
+            ui.add(tile, t, 128, -2);
+            TextView s = ui.text(item.subtitle, 12, Palette.MUTED);
+            s.setSingleLine();
+            s.setEllipsize(TextUtils.TruncateAt.END);
+            ui.add(tile, s, 128, -2);
+            tile.setOnClickListener(v -> click.run());
+            if (item.isPlayable()) tile.setOnLongClickListener(v -> {
+                options.accept(Song.from(item));
+                return true;
+            });
+            ui.add(strip, tile, 136, -2);
+        }
+        scroll.addView(strip);
+        swipe(scroll, 0);
+        scroll.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
+        return scroll;
+    }
+
+    public View sectionHeader(String title, String action, Runnable click) {
+        LinearLayout r = ui.row();
+        r.setPadding(ui.dp(22), ui.dp(18), ui.dp(14), ui.dp(6));
+        TextView t = ui.sectionLabel();
+        t.setText(title.toUpperCase(Locale.ROOT));
+        t.setPadding(0, 0, 0, 0);
+        t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(t);
+        TextView a = ui.button(action, 12, click);
+        a.setTextColor(Palette.PLAYER_TEXT);
+        a.setTypeface(null, Typeface.BOLD);
+        a.setLetterSpacing(.1f);
+        a.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+        r.addView(a, new LinearLayout.LayoutParams(-2, -2));
+        r.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
+        return r;
+    }
+
+    private void swipe(HorizontalScrollView scroll, int page) {
+        if (scroll instanceof SwipeScroll) ((SwipeScroll) scroll).page = page;
+    }
+}

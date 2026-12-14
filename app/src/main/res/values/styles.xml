@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Luric" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/luric_bg</item>
+        <item name="android:colorBackground">@color/luric_bg</item>
+        <item name="android:statusBarColor">@color/luric_bg</item>
+        <item name="android:navigationBarColor">@color/luric_nav</item>
+    </style>
+    <color name="luric_bg">#FF111112</color>
+    <color name="luric_nav">#FF202326</color>
+</resources>

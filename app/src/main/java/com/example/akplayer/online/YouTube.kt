@@ -1,0 +1,289 @@
+package com.example.akplayer.online
+
+import com.example.akplayer.online.Parser.path
+import com.example.akplayer.online.Parser.str
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+object YouTube {
+    private const val TAG = "YouTube"
+    private const val MUSIC_BASE = "https://music.youtube.com/youtubei/v1"
+    private const val YT_BASE = "https://www.youtube.com/youtubei/v1"
+    private const val ORIGIN = "https://music.youtube.com"
+    private const val WEB_REMIX_VERSION = "1.20260707.12.00"
+    private const val WEB_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+
+    const val FILTER_SONGS = "EgWKAQIIAWoQEAUQChAQEAQQAxAJEBUQEQ=="
+    const val FILTER_VIDEOS = "EgWKAQIQAWoQEAUQChAQEAQQAxAJEBUQEQ=="
+    const val FILTER_ALBUMS = "EgWKAQIYAWoQEAUQChAQEAQQAxAJEBUQEQ=="
+    const val FILTER_ARTISTS = "EgWKAQIgAWoQEAUQChAQEAQQAxAJEBUQEQ=="
+    const val FILTER_PLAYLISTS = "EgeKAQQoAEABahAQBRAKEBAQBBADEAkQFRAR"
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val JSON_TYPE = "application/json".toMediaType()
+
+    @Volatile
+    private var visitorData: String? = null
+    private val pageCache = ConcurrentHashMap<String, Pair<Long, Page>>()
+    private const val PAGE_TTL_MS = 10 * 60 * 1000L
+
+    val language: String get() = Locale.getDefault().language.ifBlank { "en" }
+    val region: String get() = Locale.getDefault().country.takeIf { it.length == 2 } ?: "US"
+
+    @JvmStatic
+    fun ensureVisitorData(refresh: Boolean = false): String? {
+        if (!refresh && visitorData != null) return visitorData
+        runCatching {
+            val request = Request.Builder().url("https://www.youtube.com/sw.js_data")
+                .header("User-Agent", WEB_USER_AGENT).build()
+            Http.api.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                Regex("""Cg[A-Za-z0-9_%-]{40,}""").find(body)?.value
+            }
+        }.onFailure { TrackLog.w(TAG, "could not mint a visitor id: ${it.message}") }
+            .getOrNull()?.let { visitorData = it }
+        return visitorData
+    }
+
+    private fun music(
+        endpoint: String,
+        body: JsonObject.() -> Map<String, JsonElement>
+    ): JsonObject {
+        val visitor = visitorData
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", WEB_REMIX_VERSION)
+                    put("hl", language)
+                    put("gl", region)
+                    visitor?.let { put("visitorData", it) }
+                }
+            }
+        }
+        val merged = JsonObject(payload + payload.body())
+        val request = Request.Builder()
+            .url("$MUSIC_BASE/$endpoint?prettyPrint=false")
+            .post(merged.toString().toRequestBody(JSON_TYPE))
+            .header("User-Agent", WEB_USER_AGENT)
+            .header("Origin", ORIGIN)
+            .header("Referer", "$ORIGIN/")
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", WEB_REMIX_VERSION)
+            .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
+            .build()
+        Http.api.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Server answered HTTP ${response.code}")
+            return json.parseToJsonElement(response.body!!.string()) as JsonObject
+        }
+    }
+
+    private fun args(vararg pairs: Pair<String, Any?>): Map<String, JsonElement> =
+        pairs.mapNotNull { (k, v) ->
+            when (v) {
+                null -> null
+                is String -> k to JsonPrimitive(v)
+                is Boolean -> k to JsonPrimitive(v)
+                is Number -> k to JsonPrimitive(v)
+                else -> k to JsonPrimitive(v.toString())
+            }
+        }.toMap()
+
+    @JvmStatic
+    fun search(query: String, filter: String?): List<Section> {
+        val response = music("search") { args("query" to query, "params" to filter) }
+        return Parser.sections(response["contents"] ?: response)
+    }
+
+    @JvmStatic
+    fun suggestions(input: String): List<String> {
+        if (input.isBlank()) return emptyList()
+        val response = music("music/get_search_suggestions") { args("input" to input) }
+        return Parser.findAll(response, "searchSuggestionRenderer")
+            .map { Parser.text(it["suggestion"]) }.filter { it.isNotBlank() }.distinct()
+    }
+
+    @JvmStatic
+    fun home(): List<Section> {
+        ensureVisitorData()
+        val sections = ArrayList<Section>()
+        runCatching {
+            sections += browse(
+                "FEmusic_home",
+                null
+            ).sections
+        }.onFailure { TrackLog.w(TAG, "home failed: ${it.message}") }
+        runCatching {
+            sections += browse(
+                "FEmusic_charts",
+                null
+            ).sections.map { Section(it.title.ifBlank { "Charts" }, it.items, true, it.rows) }
+        }
+            .onFailure { TrackLog.w(TAG, "charts failed: ${it.message}") }
+        if (sections.isEmpty()) throw IOException("Music service is unreachable")
+        return sections.filter { s -> s.items.any { it.type != OnlineItem.CATEGORY } }
+    }
+
+    @JvmStatic
+    fun moods(): List<Section> = browse("FEmusic_moods_and_genres", null).sections
+
+    @JvmStatic
+    fun browse(browseId: String, params: String?): Page {
+        val key = "$browseId|$params"
+        pageCache[key]?.takeIf { System.currentTimeMillis() - it.first < PAGE_TTL_MS }
+            ?.let { return it.second }
+        ensureVisitorData()
+        val response = music("browse") { args("browseId" to browseId, "params" to params) }
+        val (title, subtitle, thumb) = Parser.header(response)
+        var sections = Parser.sections(response["contents"] ?: response)
+        if (browseId.startsWith("MPRE")) {
+            val artist = Parser.headerArtist(response)
+            sections = sections.map { s ->
+                if (s.carousel) s else Section(
+                    s.title,
+                    s.items.map {
+                        if (it.isPlayable) it.withDefaults(
+                            thumb,
+                            artist,
+                            title,
+                            browseId
+                        ) else it
+                    },
+                    s.carousel,
+                    s.rows,
+                    s.moreBrowseId,
+                    s.moreParams
+                )
+            }
+        }
+        val page = Page(title, subtitle, thumb, sections)
+        pageCache[key] = System.currentTimeMillis() to page
+        return page
+    }
+
+    @JvmStatic
+    fun radio(videoId: String, playlistId: String?): List<OnlineItem> {
+        ensureVisitorData()
+        val response = music("next") {
+            args(
+                "videoId" to videoId,
+                "playlistId" to (playlistId ?: "RDAMVM$videoId"),
+                "isAudioOnly" to true,
+                "enablePersistentPlaylistPanel" to true
+            )
+        }
+        val panel = Parser.find(response, "playlistPanelRenderer", 0) ?: return emptyList()
+        return Parser.sections(panel).flatMap { it.items }.filter { it.isPlayable }
+    }
+
+    @JvmStatic
+    fun lyrics(videoId: String): String? {
+        ensureVisitorData()
+        val next = music("next") { args("videoId" to videoId, "isAudioOnly" to true) }
+        val id = Regex("\"browseId\":\"(MPLYt[^\"]+)\"").find(next.toString())?.groupValues?.get(1)
+            ?: return null
+        val page = music("browse") { args("browseId" to id) }
+        val shelf = Parser.find(page, "musicDescriptionShelfRenderer", 0) ?: return null
+        val runs =
+            (shelf["description"] as? JsonObject)?.get("runs") as? kotlinx.serialization.json.JsonArray
+                ?: return null
+        return runs.joinToString("") {
+            ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.content ?: ""
+        }.takeIf { it.isNotBlank() }
+    }
+
+    class UnplayableException(val reason: String) : IOException("Track unavailable: $reason") {
+        val looksLikeBotCheck: Boolean
+            get() = !isAgeGate && listOf(
+                "bot",
+                "unusual traffic",
+                "sign in",
+                "login_required"
+            ).any { reason.contains(it, true) }
+        val isAgeGate: Boolean
+            get() = listOf(
+                "confirm your age",
+                "age-restricted",
+                "age restricted",
+                "inappropriate for some users"
+            ).any { reason.contains(it, true) }
+        val isPermanent: Boolean
+            get() = listOf(
+                "not available in your country",
+                "who has blocked it in your country",
+                "removed by the uploader",
+                "account associated with this video has been terminated",
+                "private video",
+                "members-only",
+            ).any { reason.contains(it, true) }
+    }
+
+    @JvmStatic
+    fun player(videoId: String, client: PlayerClient): JsonObject {
+        val visitor = visitorData
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", client.clientName)
+                    put("clientVersion", client.clientVersion)
+                    client.osName?.let { put("osName", it) }
+                    client.osVersion?.let { put("osVersion", it) }
+                    client.deviceMake?.let { put("deviceMake", it) }
+                    client.deviceModel?.let { put("deviceModel", it) }
+                    client.androidSdkVersion?.let { put("androidSdkVersion", it.toInt()) }
+                    put("hl", language)
+                    put("gl", region)
+                    visitor?.let { put("visitorData", it) }
+                }
+            }
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+        }
+        val base = if (client.usesMusicHost) MUSIC_BASE else YT_BASE
+        val request = Request.Builder()
+            .url("$base/player?prettyPrint=false")
+            .post(body.toString().toRequestBody(JSON_TYPE))
+            .header("User-Agent", client.userAgent)
+            .header("X-YouTube-Client-Name", client.clientId)
+            .header("X-YouTube-Client-Version", client.clientVersion)
+            .apply {
+                client.origin?.let { header("Origin", it) }
+                client.referer?.let { header("Referer", it) }
+                visitor?.let { header("X-Goog-Visitor-Id", it) }
+            }
+            .build()
+        val response = Http.api.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("${client.clientName} answered HTTP ${r.code}")
+            json.parseToJsonElement(r.body!!.string()) as JsonObject
+        }
+        val status = response.path("playabilityStatus")
+        val state = status?.str("status")
+        if (state != null && state != "OK") throw UnplayableException(status.str("reason") ?: state)
+        return response
+    }
+
+    @JvmStatic
+    fun sized(url: String?, px: Int): String? {
+        if (url == null) return null
+        if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {
+            val slash = url.lastIndexOf('/')
+            val eq = url.indexOf('=', slash + 1)
+            val base = if (eq > slash) url.substring(0, eq) else url
+            return "$base=w$px-h$px-p-l90-rj"
+        }
+        return url
+    }
+}
