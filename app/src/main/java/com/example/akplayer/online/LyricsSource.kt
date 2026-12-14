@@ -15,6 +15,24 @@ object LyricsSource {
     private val LINE = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
     private val NONE = Lyrics(emptyList(), false, null)
 
+    const val AUTO = "AUTO"
+    const val YOUTUBE = "YOUTUBE"
+    const val LRCLIB = "LRCLIB"
+
+    @JvmStatic
+    fun find(videoId: String?, title: String, artist: String?, durationMs: Long, source: String): Lyrics? {
+        val youtube = if (source == LRCLIB || videoId == null) null else cache["yt|$videoId"]
+            ?: runCatching { YouTube.lyrics(videoId) }
+                .onFailure { TrackLog.w("Lyrics", "youtube failed", it) }
+                .getOrNull()?.also { cache["yt|$videoId"] = it }
+        val needLrclib = (source != YOUTUBE || videoId == null) && youtube?.synced != true
+        val lrclib = if (!needLrclib) null else runCatching { find(title, artist, durationMs) }
+            .onFailure { TrackLog.w("Lyrics", "lrclib failed", it) }.getOrNull()
+        val picked = youtube?.takeIf { it.synced } ?: lrclib?.takeIf { it.synced } ?: youtube ?: lrclib
+        TrackLog.d("Lyrics", "source=$source video=$videoId youtube=${youtube?.synced} lrclib=${lrclib?.synced} picked=${picked?.synced}")
+        return picked
+    }
+
     @JvmStatic
     fun find(title: String, artist: String?, durationMs: Long): Lyrics? {
         val key = "$title|$artist|${durationMs / 2000}"

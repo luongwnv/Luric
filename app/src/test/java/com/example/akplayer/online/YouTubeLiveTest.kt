@@ -128,4 +128,16 @@ class YouTubeLiveTest {
             288000
         ); println("== mv lyrics synced=${l?.synced} lines=${l?.lines?.size}"); assertTrue(l != null)
     }
+
+    @Test
+    fun youtubeLyrics() {
+        live()
+        for (q in listOf("chờ chút tinh hà congb", "mộng yu amee", "và thế giới đã mất đi một người cô đơn marzuz", "đông phai mờ dáng ai datkaa", "despacito")) {
+            val song = YouTube.search(q, YouTube.FILTER_SONGS).flatMap { it.items }.first { it.videoId != null }
+            val yt = YouTube.lyrics(song.videoId!!)
+            val lr = LyricsSource.find(song.title, song.subtitle, 0)
+            val pick = LyricsSource.find(song.videoId, song.title, song.subtitle, 0, LyricsSource.AUTO)
+            println("${song.title} | youtube=${yt?.synced}/${yt?.lines?.size} lrclib=${lr?.synced}/${lr?.lines?.size} picked synced=${pick?.synced} first=${pick?.lines?.take(3)?.map { "${it.timeMs}:${it.text}" }}")
+        }
+    }
 }

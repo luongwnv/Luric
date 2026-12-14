@@ -255,6 +255,7 @@ public final class PlayerScreen extends Screen {
     private void playerOptions(Song s) {
         LinearLayout d = host.drawers.open(s.title);
         host.drawers.item(d, lyrics.isVisible() ? "Hide lyrics" : "Show lyrics", lyrics::toggle);
+        host.drawers.item(d, "Lyrics source  -  " + host.settings.lyricsLabel(host.settings.lyricsSource()), () -> host.settings.showLyricsSource(this::show));
         host.drawers.item(d, "Start radio", () -> pb.startRadio(s));
         host.drawers.item(d, "Add to playlist", () -> host.playlists.addToPlaylist(java.util.Collections.singletonList(s)));
         host.songOptions.downloadItem(d, s);

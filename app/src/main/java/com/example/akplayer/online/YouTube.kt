@@ -3,6 +3,7 @@ package com.example.akplayer.online
 import com.example.akplayer.online.Parser.path
 import com.example.akplayer.online.Parser.str
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -189,19 +190,35 @@ object YouTube {
     }
 
     @JvmStatic
-    fun lyrics(videoId: String): String? {
+    fun lyrics(videoId: String): Lyrics? {
         ensureVisitorData()
         val next = music("next") { args("videoId" to videoId, "isAudioOnly" to true) }
         val id = Regex("\"browseId\":\"(MPLYt[^\"]+)\"").find(next.toString())?.groupValues?.get(1)
             ?: return null
+        val timed = runCatching {
+            request("browse", PlayerClient.ANDROID_MUSIC) { put("browseId", id) }
+                .path("contents", "elementRenderer", "newElement", "type", "componentType", "model", "timedLyricsModel", "lyricsData")
+                ?.get("timedLyricsData") as? JsonArray
+        }.onFailure { TrackLog.w(TAG, "timed lyrics failed: ${it.message}") }.getOrNull()
+        val lines = timed.orEmpty().mapNotNull { it as? JsonObject }
+        if (lines.isNotEmpty()) {
+            val starts = lines.map { it.path("cueRange")?.str("startTimeMilliseconds")?.toLongOrNull() }
+            val texts = lines.map { it.str("lyricLine").orEmpty() }
+            val plain = texts.joinToString("\n")
+            if (starts.all { it != null }) return Lyrics(
+                texts.indices.map { LyricLine(starts[it]!!, texts[it]) }.sortedBy { it.timeMs },
+                true,
+                plain
+            )
+            return Lyrics(texts.map { LyricLine(-1, it) }, false, plain)
+        }
         val page = music("browse") { args("browseId" to id) }
         val shelf = Parser.find(page, "musicDescriptionShelfRenderer", 0) ?: return null
-        val runs =
-            (shelf["description"] as? JsonObject)?.get("runs") as? kotlinx.serialization.json.JsonArray
-                ?: return null
-        return runs.joinToString("") {
+        val runs = (shelf["description"] as? JsonObject)?.get("runs") as? JsonArray ?: return null
+        val plain = runs.joinToString("") {
             ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.content ?: ""
-        }.takeIf { it.isNotBlank() }
+        }.takeIf { it.isNotBlank() } ?: return null
+        return Lyrics(plain.lines().map { LyricLine(-1, it) }, false, plain)
     }
 
     class UnplayableException(val reason: String) : IOException("Track unavailable: $reason") {
@@ -230,8 +247,11 @@ object YouTube {
             ).any { reason.contains(it, true) }
     }
 
-    @JvmStatic
-    fun player(videoId: String, client: PlayerClient): JsonObject {
+    private fun request(
+        endpoint: String,
+        client: PlayerClient,
+        fields: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit
+    ): JsonObject {
         val visitor = visitorData
         val body = buildJsonObject {
             putJsonObject("context") {
@@ -248,13 +268,11 @@ object YouTube {
                     visitor?.let { put("visitorData", it) }
                 }
             }
-            put("videoId", videoId)
-            put("contentCheckOk", true)
-            put("racyCheckOk", true)
+            fields()
         }
-        val base = if (client.usesMusicHost) MUSIC_BASE else YT_BASE
+        val base = if (client.usesMusicHost || endpoint != "player") MUSIC_BASE else YT_BASE
         val request = Request.Builder()
-            .url("$base/player?prettyPrint=false")
+            .url("$base/$endpoint?prettyPrint=false")
             .post(body.toString().toRequestBody(JSON_TYPE))
             .header("User-Agent", client.userAgent)
             .header("X-YouTube-Client-Name", client.clientId)
@@ -265,9 +283,18 @@ object YouTube {
                 visitor?.let { header("X-Goog-Visitor-Id", it) }
             }
             .build()
-        val response = Http.api.newCall(request).execute().use { r ->
+        return Http.api.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("${client.clientName} answered HTTP ${r.code}")
             json.parseToJsonElement(r.body!!.string()) as JsonObject
+        }
+    }
+
+    @JvmStatic
+    fun player(videoId: String, client: PlayerClient): JsonObject {
+        val response = request("player", client) {
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
         }
         val status = response.path("playabilityStatus")
         val state = status?.str("status")

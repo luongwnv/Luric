@@ -7,6 +7,7 @@ import android.widget.TextView;
 
 import com.example.akplayer.app.HostComponent;
 import com.example.akplayer.app.ScreenHost;
+import com.example.akplayer.online.LyricsSource;
 import com.example.akplayer.playback.Playback;
 import com.example.akplayer.ui.Palette;
 import com.example.akplayer.ui.PlayerIcon;
@@ -46,6 +47,8 @@ public final class SettingsDrawer extends HostComponent {
         settingRow(list, "Skip silence", pb.skipSilence() ? "On" : "Off", () -> optionsPage("SKIP SILENCE", new String[][]{
                 {"ON", "On", "Skips silent gaps inside songs"},
                 {"OFF", "Off", "Plays every song exactly as recorded"}}, pb.skipSilence() ? "ON" : "OFF", v -> pb.setSkipSilence("ON".equals(v)), null));
+        String ls = lyricsSource();
+        settingRow(list, "Lyrics source", lyricsLabel(ls), () -> optionsPage("LYRICS SOURCE", LYRICS_SOURCES, ls, this::setLyricsSource, "Songs on your device always use LRCLIB."));
         long usedMb = pb.cacheUsedBytes() / (1024 * 1024);
         settingRow(list, "Song cache", usedMb + " MB of 1024 MB used", () -> {
             LinearLayout page = host.drawers.page("SONG CACHE", this::reopen);
@@ -58,6 +61,34 @@ public final class SettingsDrawer extends HostComponent {
                 reopen();
             });
         });
+    }
+
+    private static final String[][] LYRICS_SOURCES = {
+            {LyricsSource.AUTO, "Automatic", "YouTube Music first, then LRCLIB, preferring lyrics that follow the song"},
+            {LyricsSource.YOUTUBE, "YouTube Music", "Lyrics matched to the exact song that is playing"},
+            {LyricsSource.LRCLIB, "LRCLIB", "Community lyrics matched by title, artist and length"}};
+
+    public String lyricsSource() {
+        return host.prefs.getString("lyrics_source", LyricsSource.AUTO);
+    }
+
+    private void setLyricsSource(String source) {
+        host.prefs.edit().putString("lyrics_source", source).apply();
+    }
+
+    public String lyricsLabel(String source) {
+        for (String[] o : LYRICS_SOURCES) if (o[0].equals(source)) return o[1];
+        return LYRICS_SOURCES[0][1];
+    }
+
+    public void showLyricsSource(Runnable after) {
+        LinearLayout page = host.drawers.open("LYRICS SOURCE");
+        String current = lyricsSource();
+        for (String[] o : LYRICS_SOURCES)
+            optionRow(page, o[1], o[2], o[0].equals(current), () -> {
+                setLyricsSource(o[0]);
+                host.drawers.close(after);
+            });
     }
 
     private String qualityLabel(String q) {

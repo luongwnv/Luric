@@ -14,7 +14,6 @@ import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.LyricLine;
 import com.example.akplayer.online.Lyrics;
 import com.example.akplayer.online.LyricsSource;
-import com.example.akplayer.online.YouTube;
 import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.KaraokeText;
 import com.example.akplayer.ui.Palette;
@@ -83,30 +82,24 @@ final class LyricsPanel extends HostComponent {
             stopLyricsTick();
             return;
         }
-        if (s.key().equals(lyricsKey) && lyrics != null) {
+        String source = host.settings.lyricsSource();
+        String key = s.key() + "|" + source;
+        if (key.equals(lyricsKey) && lyrics != null) {
             renderLyrics();
             return;
         }
         lyricsLines.removeAllViews();
         lyricsIndex = -1;
-        TextView wait = ui.text("Looking for lyrics…", 18, Palette.PLAYER_DIM);
-        wait.setGravity(Gravity.CENTER);
-        ui.add(lyricsLines, wait, -1, -2);
-        String key = s.key();
+        lyricsLines.addView(host.skeletons.loadingDots(Palette.PLAYER_TEXT));
         lyricsKey = key;
         lyrics = null;
+        long duration = s.duration > 0 ? s.duration : pb.duration();
         host.net.execute(() -> {
             Lyrics found = null;
             try {
-                found = LyricsSource.find(s.title, s.artist, s.duration > 0 ? s.duration : pb.duration());
-            } catch (Exception ignored) {
-            }
-            if (found == null && s.online()) {
-                try {
-                    String plain = YouTube.lyrics(s.videoId);
-                    if (plain != null) found = LyricsSource.parse(null, plain);
-                } catch (Exception ignored) {
-                }
+                found = LyricsSource.find(s.online() ? s.videoId : null, s.title, s.artist, duration, source);
+            } catch (Throwable e) {
+                android.util.Log.w("Crimson/Lyrics", "lookup failed", e);
             }
             Lyrics result = found;
             host.handler.post(() -> {

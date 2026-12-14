@@ -66,6 +66,41 @@ public final class Skeletons {
         return pulse(col);
     }
 
+    public View loadingDots(int color) {
+        LinearLayout row = ui.row();
+        row.setGravity(android.view.Gravity.CENTER);
+        android.animation.AnimatorSet set = new android.animation.AnimatorSet();
+        java.util.List<android.animation.Animator> parts = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            View dot = new View(ui.context());
+            android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+            d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            d.setColor(color);
+            dot.setBackground(d);
+            dot.setAlpha(0.25f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.dp(8), ui.dp(8));
+            lp.setMargins(ui.dp(6), 0, ui.dp(6), 0);
+            row.addView(dot, lp);
+            android.animation.ObjectAnimator a = android.animation.ObjectAnimator.ofFloat(dot, View.ALPHA, 0.25f, 1f, 0.25f);
+            a.setDuration(1200);
+            a.setStartDelay(i * 200L);
+            a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            parts.add(a);
+        }
+        set.playTogether(parts);
+        row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View x) {
+                set.start();
+            }
+
+            public void onViewDetachedFromWindow(View x) {
+                set.cancel();
+            }
+        });
+        row.setLayoutParams(new LinearLayout.LayoutParams(-1, ui.dp(32)));
+        return row;
+    }
+
     private void skeletonHeader(LinearLayout col) {
         LinearLayout h = ui.column();
         h.setPadding(ui.dp(22), ui.dp(21), ui.dp(22), ui.dp(9));
