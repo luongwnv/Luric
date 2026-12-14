@@ -4,6 +4,29 @@ Luric is a music player made for Hi-Res digital audio players. It brings streami
 
 Luric is an independent project and is not affiliated with any other company.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/01-home.png" width="200" alt="Home"><br><sub>Home</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/02-now-playing-lyrics.png" width="200" alt="Now playing with lyrics"><br><sub>Now playing with lyrics</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/03-queue.png" width="200" alt="Queue"><br><sub>Queue</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/04-song-options.png" width="200" alt="Song options"><br><sub>Song options</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/05-search.png" width="200" alt="Search"><br><sub>Search</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/06-artist.png" width="200" alt="Artist page"><br><sub>Artist page</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/07-playlist.png" width="200" alt="Playlist"><br><sub>Playlist</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/08-downloads.png" width="200" alt="Downloads"><br><sub>Downloads</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="25%"><img src="docs/screenshots/09-settings.png" width="200" alt="Playback settings"><br><sub>Playback settings</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/10-equalizer.png" width="200" alt="Equalizer"><br><sub>Equalizer</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/11-amp.png" width="200" alt="AMP"><br><sub>AMP</sub></td>
+    <td align="center" width="25%"><img src="docs/screenshots/12-other-apps.png" width="200" alt="Other music apps"><br><sub>Other music apps</sub></td>
+  </tr>
+</table>
+
 ## Features
 
 ### Discover music
