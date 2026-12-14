@@ -70,9 +70,14 @@ public final class ImageLoader {
         bind(view, key(s, px), () -> decode(s, px));
     }
 
+    public void loadFull(ImageView view, Song s, int px) {
+        String key = key(s, px);
+        bind(view, key == null ? null : key + "#full", () -> s.online() ? fetch(YouTube.sized(s.artUrl, px), px, false) : decode(s, px));
+    }
+
     public void loadUrl(ImageView view, String url, int px) {
         String sized = YouTube.sized(url, px);
-        bind(view, sized == null ? null : sized + "@" + px, () -> fetch(sized, px));
+        bind(view, sized == null ? null : sized + "@" + px, () -> fetch(sized, px, true));
     }
 
     public void bitmap(Song s, int px, Consumer<Bitmap> done) {
@@ -125,7 +130,7 @@ public final class ImageLoader {
     }
 
     private Bitmap decode(Song s, int px) {
-        if (s.online()) return fetch(YouTube.sized(s.artUrl, px), px);
+        if (s.online()) return fetch(YouTube.sized(s.artUrl, px), px, true);
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 Uri album = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, s.albumId);
@@ -146,8 +151,18 @@ public final class ImageLoader {
         }
     }
 
-    private Bitmap fetch(String url, int px) {
+    private Bitmap fetch(String url, int px, boolean crop) {
         if (url == null) return null;
+        java.util.regex.Matcher video = java.util.regex.Pattern.compile("ytimg\\.com/vi(?:_webp)?/([\\w-]{11})/(?:hq|sd|mq)?default").matcher(url);
+        if (px >= 300 && video.find()) {
+            Bitmap sharp = download("https://i.ytimg.com/vi/" + video.group(1) + "/maxresdefault.jpg", px);
+            if (sharp != null) return shape(trimBars(sharp), crop);
+        }
+        Bitmap b = download(url, px);
+        return b == null ? null : shape(url.contains("ytimg.com") ? trimBars(b) : b, crop);
+    }
+
+    private Bitmap download(String url, int px) {
         try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
             if (!response.isSuccessful() || response.body() == null) return null;
             byte[] bytes = response.body().bytes();
@@ -158,6 +173,38 @@ public final class ImageLoader {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private static Bitmap shape(Bitmap b, boolean crop) {
+        return crop ? square(b) : b;
+    }
+
+    private static Bitmap square(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        if (w == h) return b;
+        int side = Math.min(w, h);
+        return Bitmap.createBitmap(b, (w - side) / 2, (h - side) / 2, side, side);
+    }
+
+    // Video thumbnails often carry black letterbox bars above and below the frame.
+    private static Bitmap trimBars(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        int top = 0, bottom = 0;
+        while (top < h / 4 && darkRow(b, top)) top++;
+        while (bottom < h / 4 && darkRow(b, h - 1 - bottom)) bottom++;
+        int bar = Math.min(top, bottom);
+        if (bar < h / 50) return b;
+        return Bitmap.createBitmap(b, 0, bar, w, h - bar * 2);
+    }
+
+    private static boolean darkRow(Bitmap b, int y) {
+        int w = b.getWidth(), step = Math.max(1, w / 64), samples = 0, dark = 0;
+        for (int x = 0; x < w; x += step) {
+            int c = b.getPixel(x, y);
+            samples++;
+            if (((c >> 16) & 0xff) <= 32 && ((c >> 8) & 0xff) <= 32 && (c & 0xff) <= 32) dark++;
+        }
+        return dark * 5 >= samples * 4;
     }
 
     private static BitmapFactory.Options sampled(BitmapFactory.Options bounds, int px) {

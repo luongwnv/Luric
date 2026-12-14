@@ -158,7 +158,7 @@ public final class ExternalScreen extends Screen {
             app = activity.getPackageManager().getApplicationLabel(activity.getPackageManager().getApplicationInfo(app, 0)).toString();
         } catch (Exception ignored) {
         }
-        ImageView cover = new ImageView(activity);
+        ImageView cover = nav.player().artView();
         if (m != null) {
             android.graphics.Bitmap bitmap = m.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
             if (bitmap == null) bitmap = m.getBitmap(MediaMetadata.METADATA_KEY_ART);

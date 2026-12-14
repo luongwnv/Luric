@@ -20,6 +20,7 @@ import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.playback.SeekPositionTracker;
 import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.Format;
+import com.example.akplayer.ui.ArtView;
 import com.example.akplayer.ui.Palette;
 import com.example.akplayer.ui.PlayerIcon;
 import com.example.akplayer.ui.Ui;
@@ -91,11 +92,15 @@ public final class PlayerScreen extends Screen {
         }
         nav.setCurrent(this);
         nav.setPlayerShown(true);
-        ImageView cover = new ImageView(activity);
-        images.load(cover, s, Math.min(ui.dp(340), activity.getResources().getDisplayMetrics().widthPixels));
+        ArtView cover = artView();
+        images.loadFull(cover, s, Math.min(ui.dp(340), activity.getResources().getDisplayMetrics().widthPixels));
         layout(cover, s.title, s.artist, pb.sourceLabel(), pb.isPlaying(), false, pb.duration(), pb::previous, pb::toggle, pb::next, host.queue::show);
         shownKey = s.key();
         shownError = pb.error;
+    }
+
+    ArtView artView() {
+        return new ArtView(activity, ui.shape(0xff303337, 0));
     }
 
     void layout(ImageView cover, String title, String artist, String source, boolean isPlaying, boolean external, long length, Runnable back, Runnable togglePlayback, Runnable forward, Runnable queueAction) {
@@ -117,8 +122,6 @@ public final class PlayerScreen extends Screen {
         album.setPadding(ui.dp(36), 0, ui.dp(36), 0);
         int screenHeight = (int) ((activity.getResources().getDisplayMetrics().heightPixels - nav.navInset()) / activity.getResources().getDisplayMetrics().density);
         int side = Math.min(activity.getResources().getDisplayMetrics().widthPixels - ui.dp(72), ui.dp(Math.max(150, Math.min(340, screenHeight - 388))));
-        cover.setBackground(ui.shape(0xff303337, 0));
-        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         FrameLayout progress = new FrameLayout(activity);
         progress.addView(cover, new FrameLayout.LayoutParams(side, side));
         if (!external) lyrics.attach(cover, progress, side);
