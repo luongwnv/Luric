@@ -1,60 +1,94 @@
-# Luric
+<p align="center">
+  <img src="docs/icon.png" width="128" alt="Luric icon">
+</p>
 
-Luric is a music player made for Hi-Res digital audio players. It brings streaming, your own music library and your player's audio settings together in one calm, dark interface.
+<h1 align="center">Luric</h1>
 
-Luric is an independent project and is not affiliated with any other company.
+<p align="center">
+  Stream, play your own music and tune your sound.<br>
+  All in one calm, dark player made for Hi-Res audio players.
+</p>
 
-## Screenshots
+<p align="center"><img src="docs/hero.png" alt="Luric overview" width="100%"></p>
 
-<table>
-  <tr>
-    <td align="center" width="25%"><img src="docs/screenshots/01-home.png" width="200" alt="Home"><br><sub>Home</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/02-now-playing-lyrics.png" width="200" alt="Now playing with lyrics"><br><sub>Now playing with lyrics</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/03-queue.png" width="200" alt="Queue"><br><sub>Queue</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/04-song-options.png" width="200" alt="Song options"><br><sub>Song options</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="25%"><img src="docs/screenshots/05-search.png" width="200" alt="Search"><br><sub>Search</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/06-artist.png" width="200" alt="Artist page"><br><sub>Artist page</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/07-playlist.png" width="200" alt="Playlist"><br><sub>Playlist</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/08-downloads.png" width="200" alt="Downloads"><br><sub>Downloads</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="25%"><img src="docs/screenshots/09-settings.png" width="200" alt="Playback settings"><br><sub>Playback settings</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/10-equalizer.png" width="200" alt="Equalizer"><br><sub>Equalizer</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/11-amp.png" width="200" alt="AMP"><br><sub>AMP</sub></td>
-    <td align="center" width="25%"><img src="docs/screenshots/12-other-apps.png" width="200" alt="Other music apps"><br><sub>Other music apps</sub></td>
-  </tr>
-</table>
+---
+
+## Why Luric
+
+On a Hi-Res player you usually juggle a streaming app for discovery, a local player for your files, and the system settings for the sound. Luric puts all of it in one place, built for the small screen of a Hi-Res player.
+
+- **One app for all your music.** Streaming, local files, favorites, playlists and downloads live side by side.
+- **Made for the player in your hand.** Large touch targets, a bottom bar within thumb reach, and lists you can swipe through with ease.
+- **Your sound, close at hand.** Equalizer profiles, AMP gain and other music apps are one tap away.
+- **Quiet and good-looking.** A dark, warm design with smooth loading, scrolling titles and lyrics that follow the song.
 
 ## Features
 
-### Discover music
-- **Home:** a personal feed with Quick Picks based on what you play, your recently played songs, and fresh shelves of albums, playlists and videos.
-- **Moods & genres, New releases and Charts:** browse what is popular or find music for any moment.
-- **Search:** find songs, videos, albums, artists and playlists, with your recent searches one tap away.
-- **Artist pages:** top songs, albums, singles and videos, with play, shuffle and radio buttons at the top.
-- **Radio:** start an endless mix from any song.
+### Home
+A personal feed that greets you with Quick Picks based on what you play, your recently played songs, and fresh shelves of albums, playlists and videos. Swipe through each shelf, or jump into Moods & genres, New releases and Charts.
 
-### Listen
-- **Now playing:** large artwork, a scrolling title for long names, and simple controls for play, skip, shuffle and repeat.
-- **Synced lyrics:** lyrics follow the song line by line, with the current words highlighted as they are sung.
-- **Queue:** see what plays next, jump to any song, and hold a long title to read it in full.
-- **Mini player:** keeps playing while you browse. Tap a song to play it, tap it again to open the full player.
-- **Sleep timer:** stop the music after a set time.
-- **Playback settings:** choose audio quality, crossfade between songs, even out loudness and skip silent parts.
+### Search and artists
+Find songs, videos, albums, artists and playlists, with your recent searches one tap away. Artist pages show top songs, albums, singles and videos, with play, shuffle and radio right at the top.
+
+<p align="center">
+  <img src="docs/screenshots/01-home.png" alt="Home" width="32%">
+  <img src="docs/screenshots/05-search.png" alt="Search" width="32%">
+  <img src="docs/screenshots/06-artist.png" alt="Artist page" width="32%">
+</p>
+
+### Now playing
+Large artwork or synced lyrics that follow the song line by line, with the current words lit up as they are sung. Long titles scroll so you can read them in full, and play, skip, shuffle, repeat, favorite and add to playlist are all on one screen.
+
+### Queue and song options
+See what plays next, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
+
+<p align="center">
+  <img src="docs/screenshots/02-now-playing-lyrics.png" alt="Now playing with lyrics" width="32%">
+  <img src="docs/screenshots/03-queue.png" alt="Queue" width="32%">
+  <img src="docs/screenshots/04-song-options.png" alt="Song options" width="32%">
+</p>
 
 ### Your library
-- **Local music:** play the songs stored on your player, by song, album or artist.
-- **Favorites and playlists:** save the songs you love and build your own playlists.
-- **Downloads:** save single songs, whole albums or playlists for offline listening, with progress shown in the status bar.
+Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar.
 
-### Your player
-- **Equalizer:** ready-made genre profiles, fine adjustments and your own saved profiles.
-- **AMP:** quick access to your player's output gain settings.
-- **Other music apps:** see and control music playing in other apps from inside Luric.
-- **Home screen widget:** see the current song and control playback without opening the app.
+<p align="center">
+  <img src="docs/screenshots/07-playlist.png" alt="Playlist" width="32%">
+  <img src="docs/screenshots/08-downloads.png" alt="Downloads" width="32%">
+  <img src="docs/screenshots/09-settings.png" alt="Playback settings" width="32%">
+</p>
 
-## Requirements
+### Equalizer and AMP
+Ready-made genre profiles, fine adjustments band by band, and your own saved profiles. The AMP page takes you straight to your player's output gain settings.
 
-Android 8.0 or later. Streaming, search and downloads need an internet connection.
+### Other music apps
+See and control the music playing in other apps without leaving Luric.
+
+<p align="center">
+  <img src="docs/screenshots/10-equalizer.png" alt="Equalizer" width="32%">
+  <img src="docs/screenshots/11-amp.png" alt="AMP" width="32%">
+  <img src="docs/screenshots/12-other-apps.png" alt="Other music apps" width="32%">
+</p>
+
+### Mini player and widget
+The mini player keeps the music going while you browse. Tap a song to play it, and tap it again to open the full player. The home screen widget shows the current song and lets you control playback without opening the app.
+
+### Make it yours
+- Audio quality for streaming and downloads
+- Crossfade between songs, from off to 12 seconds
+- Even out loudness between songs
+- Skip silent parts
+- Song cache size for smoother playback
+- Sleep timer to stop the music after a set time
+
+## Getting started
+
+1. Download **luric-1.0.0.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+2. If asked, allow installing apps from this source, then tap **Install**.
+3. Open Luric and allow access to your music to see your local library.
+4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.
+
+Luric works on Android 8.0 and later. Streaming, search and downloads need an internet connection.
+
+---
+
+Luric is an independent project and is not affiliated with any other company.
