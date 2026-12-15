@@ -19,14 +19,14 @@ public abstract class Screen extends HostComponent {
     }
 
     protected void pageHeader(String title, Runnable action) {
-        playerHeader(title, nav::showLibrary, action == null ? null : ui.iconAt("refresh", 1.1f, action, "Refresh"));
+        playerHeader(title, action == null ? null : ui.iconAt("refresh", 1.1f, action, "Refresh"));
     }
 
-    /** The big player's header: logo on the left, a small centered title, one action on the right. */
-    protected void playerHeader(String title, Runnable back, View action) {
+    /** The big player's header: logo (opens the menu) on the left, a small centered title, one action on the right. */
+    protected void playerHeader(String title, View action) {
         LinearLayout header = ui.row();
         header.setPadding(ui.dp(12), 0, ui.dp(12), 0);
-        ui.add(header, ui.icon("logo", true, back, "Back"), 48, 48);
+        ui.add(header, ui.icon("logo", true, host.menu::show, "Menu"), 48, 48);
         TextView heading = ui.text(title.toUpperCase(java.util.Locale.ROOT), 14, Palette.PLAYER_TEXT);
         heading.setGravity(Gravity.CENTER);
         heading.setSingleLine();

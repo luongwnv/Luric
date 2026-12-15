@@ -100,8 +100,7 @@ public final class Navigator {
         navigation = ui.row();
         navigation.setBackgroundColor(Palette.NAV);
         navigation.setGravity(Gravity.TOP);
-        ui.weighted(navigation, ui.icon("home", true, this::showLibrary, "Library"));
-        ui.weighted(navigation, ui.icon("menu", true, host.menu::show, "Menu"));
+        ui.weighted(navigation, ui.icon("home", true, () -> showCategory("HOME"), "Home"));
         ui.weighted(navigation, ui.icon("back", true, this::back, "Back"));
         for (int i = 0; i < navigation.getChildCount(); i++) {
             LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) navigation.getChildAt(i).getLayoutParams();

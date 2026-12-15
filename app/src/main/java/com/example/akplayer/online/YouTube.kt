@@ -9,6 +9,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -39,6 +41,22 @@ object YouTube {
     private var visitorData: String? = null
     private val pageCache = ConcurrentHashMap<String, Pair<Long, Page>>()
     private const val PAGE_TTL_MS = 10 * 60 * 1000L
+
+    const val CHARTS = "FEmusic_charts"
+
+    /** Country code for the charts, or null for the one YouTube picks. */
+    @JvmStatic
+    @Volatile
+    var chartCountry: String? = null
+
+    @JvmStatic
+    @Volatile
+    var chartCountries: List<ChartCountry> = emptyList()
+
+    /** The country the last charts page was for, as YouTube reported it. */
+    @JvmStatic
+    @Volatile
+    var chartShown: String? = null
 
     val language: String get() = Locale.getDefault().language.ifBlank { "en" }
     val region: String get() = Locale.getDefault().country.takeIf { it.length == 2 } ?: "US"
@@ -120,12 +138,7 @@ object YouTube {
     fun home(): List<Section> {
         ensureVisitorData()
         val sections = ArrayList<Section>()
-        runCatching {
-            sections += browse(
-                "FEmusic_home",
-                null
-            ).sections
-        }.onFailure { TrackLog.w(TAG, "home failed: ${it.message}") }
+        runCatching { sections += homeFeed() }.onFailure { TrackLog.w(TAG, "home failed: ${it.message}") }
         runCatching {
             sections += browse(
                 "FEmusic_charts",
@@ -137,16 +150,71 @@ object YouTube {
         return sections.filter { s -> s.items.any { it.type != OnlineItem.CATEGORY } }
     }
 
+    // The first home page holds only a few shelves; the rest arrive through continuations.
+    private fun homeFeed(): List<Section> {
+        var response = music("browse") { args("browseId" to "FEmusic_home") }
+        val sections = ArrayList(Parser.sections(response["contents"] ?: response))
+        repeat(HOME_PAGES) {
+            val token = continuation(response) ?: return sections
+            response = runCatching { music("browse") { args("continuation" to token) } }.getOrNull() ?: return sections
+            sections += Parser.sections(response["continuationContents"] ?: return sections)
+        }
+        return sections
+    }
+
+    private const val HOME_PAGES = 6
+
+    private fun continuation(response: JsonObject): String? {
+        val root = response["continuationContents"] ?: response["contents"] ?: return null
+        return Parser.find(root, "nextContinuationData", 0)?.let { Parser.findString(it, "continuation") }
+            ?: Parser.find(root, "continuationCommand", 0)?.let { Parser.findString(it, "token") }
+    }
+
+    private fun readCountries(response: JsonObject) {
+        val list = Parser.findAll(response, "musicMultiSelectMenuItemRenderer").mapNotNull { o ->
+            val name = Parser.text(o["title"]).ifBlank { return@mapNotNull null }
+            val key = o.str("formItemEntityKey") ?: return@mapNotNull null
+            val raw = runCatching {
+                String(java.util.Base64.getUrlDecoder().decode(key.replace("%3D", "").replace('+', '-').replace('/', '_')), Charsets.ISO_8859_1)
+            }.getOrNull() ?: return@mapNotNull null
+            Regex("""menu_\d+([A-Z]{2})""").find(raw)?.groupValues?.get(1)?.let { ChartCountry(name, it) }
+        }.distinctBy { it.code }
+        if (list.isEmpty()) return
+        chartCountries = list
+        val shown = Parser.find(response, "musicSortFilterButtonRenderer", 0)?.let { Parser.text(it["title"]) }
+        chartShown = list.firstOrNull { it.name == shown }?.code ?: chartShown
+    }
+
     @JvmStatic
     fun moods(): List<Section> = browse("FEmusic_moods_and_genres", null).sections
 
+    /** The charts page with song charts from Apple added in front. */
+    @JvmStatic
+    fun charts(): Page {
+        val page = browse(CHARTS, null)
+        val country = chartCountry ?: chartShown ?: region
+        val songs = runCatching { AppleCharts.section(country) }
+            .onFailure { TrackLog.w(TAG, "song charts failed: ${it.message}") }.getOrNull() ?: return page
+        return Page(page.title, page.subtitle, page.thumbnail, listOf(songs) + page.sections)
+    }
+
     @JvmStatic
     fun browse(browseId: String, params: String?): Page {
-        val key = "$browseId|$params"
+        if (browseId.startsWith(AppleCharts.PREFIX)) {
+            pageCache[browseId]?.takeIf { System.currentTimeMillis() - it.first < PAGE_TTL_MS }?.let { return it.second }
+            return AppleCharts.page(browseId).also { pageCache[browseId] = System.currentTimeMillis() to it }
+        }
+        val country = if (browseId == CHARTS) chartCountry else null
+        val key = "$browseId|$params" + (country?.let { "|$it" } ?: "")
         pageCache[key]?.takeIf { System.currentTimeMillis() - it.first < PAGE_TTL_MS }
             ?.let { return it.second }
         ensureVisitorData()
-        val response = music("browse") { args("browseId" to browseId, "params" to params) }
+        val response = music("browse") {
+            args("browseId" to browseId, "params" to params) + (country?.let {
+                mapOf("formData" to buildJsonObject { putJsonArray("selectedValues") { add(it) } })
+            } ?: emptyMap())
+        }
+        if (browseId == CHARTS) readCountries(response)
         val (title, subtitle, thumb) = Parser.header(response)
         var sections = Parser.sections(response["contents"] ?: response)
         if (browseId.startsWith("MPRE")) {

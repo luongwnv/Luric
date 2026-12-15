@@ -141,21 +141,36 @@ public final class Drawers {
         drawerOverlay.setAlpha(0f);
         drawerOverlay.animate().alpha(1f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         panel.animate().translationX(0f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        LinearLayout head = ui.row();
-        head.setPadding(ui.dp(20), 0, ui.dp(12), 0);
-        ui.add(head, ui.icon("logo", true, this::close, "Luric logo"), 42, 48);
-        TextView heading = ui.text("Astell&Kern".equals(title) ? "" : title, 19, Palette.WHITE);
-        heading.setSingleLine();
-        heading.setEllipsize(TextUtils.TruncateAt.END);
-        ui.weighted(head, heading);
-        ui.add(head, ui.icon("close", true, this::close, "Close"), 48, 56);
-        ui.add(panel, head, -1, 64);
+        header(panel, title, null);
         ui.divider(panel);
         ScrollView scroll = new ScrollView(activity);
         LinearLayout list = ui.column();
         scroll.addView(list);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         return list;
+    }
+
+    public String appName() {
+        return activity.getApplicationInfo().loadLabel(activity.getPackageManager()).toString();
+    }
+
+    // Same look as the big player's header: icon, small centered title, close.
+    private void header(LinearLayout panel, String title, Runnable back) {
+        LinearLayout head = ui.row();
+        head.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+        if (back != null) ui.add(head, ui.icon("back", true, back, "Back"), 48, 48);
+        else ui.add(head, ui.icon("logo", true, () -> {
+            if (appName().equals(title)) close();
+            else host.menu.show();
+        }, "Menu"), 48, 48);
+        TextView heading = ui.text(title.toUpperCase(java.util.Locale.ROOT), 14, Palette.PLAYER_TEXT);
+        heading.setGravity(Gravity.CENTER);
+        heading.setSingleLine();
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        heading.setLetterSpacing(.05f);
+        ui.weighted(head, heading);
+        ui.add(head, ui.icon("close", true, this::close, "Close"), 48, 48);
+        ui.add(panel, head, -1, 48);
     }
 
     public void item(LinearLayout list, String label, Runnable action) {
@@ -173,19 +188,7 @@ public final class Drawers {
         if (drawerPanel == null) return open(title);
         resetTimeout();
         drawerPanel.removeAllViews();
-        LinearLayout head = ui.row();
-        head.setPadding(ui.dp(sub ? 8 : 20), 0, ui.dp(4), 0);
-        if (sub)
-            ui.add(head, ui.icon("back", true, back, "Back"), 48, 48);
-        else ui.add(head, ui.icon("logo", true, this::close, "Luric logo"), 42, 48);
-        TextView heading = ui.text(title, sub ? 15 : 19, Palette.WHITE);
-        heading.setSingleLine();
-        heading.setEllipsize(TextUtils.TruncateAt.END);
-        if (sub) heading.setLetterSpacing(.08f);
-        heading.setPadding(ui.dp(sub ? 8 : 0), 0, 0, 0);
-        ui.weighted(head, heading);
-        ui.add(head, ui.icon("close", true, this::close, "Close"), 48, 56);
-        ui.add(drawerPanel, head, -1, 64);
+        header(drawerPanel, title, back);
         ui.divider(drawerPanel);
         ScrollView scroll = new ScrollView(activity);
         LinearLayout list = ui.column();

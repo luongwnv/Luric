@@ -262,6 +262,12 @@ public final class LibraryScreen extends Screen {
         else show();
     }
 
+    public void dropHome() {
+        homeSections = null;
+        homeError = null;
+        homeSkipCache = true;
+    }
+
     private void reloadHome() {
         homeSections = null;
         homeError = null;

@@ -38,6 +38,8 @@ class OnlineItem(
     }
 }
 
+class ChartCountry(@JvmField val name: String, @JvmField val code: String)
+
 class Section @JvmOverloads constructor(
     @JvmField val title: String,
     @JvmField val items: List<OnlineItem>,

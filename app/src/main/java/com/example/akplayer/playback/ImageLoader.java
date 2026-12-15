@@ -35,7 +35,7 @@ public final class ImageLoader {
     private static ImageLoader instance;
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService workers = Executors.newFixedThreadPool(3, r -> {
+    private final ExecutorService workers = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "crimson-art");
         t.setPriority(Thread.MIN_PRIORITY + 1);
         return t;
@@ -57,7 +57,14 @@ public final class ImageLoader {
                 return value.getByteCount() / 1024;
             }
         };
-        http = Http.getClient().newBuilder().cache(new Cache(new File(context.getCacheDir(), "art"), 64L * 1024 * 1024)).build();
+        // Short timeouts and one connection per request, so a stalled image cannot hold up the rest.
+        http = Http.getClient().newBuilder()
+                .cache(new Cache(new File(context.getCacheDir(), "art"), 64L * 1024 * 1024))
+                .protocols(java.util.Collections.singletonList(okhttp3.Protocol.HTTP_1_1))
+                .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                .callTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                .build();
     }
 
     public static String key(Song s, int px) {
@@ -114,20 +121,36 @@ public final class ImageLoader {
             return;
         }
         view.setImageDrawable(null);
+        run(view, key, decoder, 0);
+    }
+
+    // A failed download is retried a few times, since a busy start-up can drop some of them.
+    private void run(ImageView view, String key, Decoder decoder, int attempt) {
         workers.execute(() -> {
             if (!key.equals(view.getTag(R.id.art_key))) return;
             Bitmap b = null;
             try {
                 b = decoder.run();
-            } catch (Throwable ignored) {
+            } catch (Throwable e) {
+                android.util.Log.w("Art", "decode failed " + key, e);
             }
-            if (b != null) memory.put(key, b);
+            if (b == null) {
+                android.util.Log.w("Art", "no image (try " + (attempt + 1) + ") " + key);
+                if (attempt < RETRIES && !key.startsWith("local:"))
+                    main.postDelayed(() -> {
+                        if (key.equals(view.getTag(R.id.art_key))) run(view, key, decoder, attempt + 1);
+                    }, 1500L << attempt);
+                return;
+            }
+            memory.put(key, b);
             Bitmap result = b;
             main.post(() -> {
                 if (key.equals(view.getTag(R.id.art_key))) view.setImageBitmap(result);
             });
         });
     }
+
+    private static final int RETRIES = 3;
 
     private Bitmap decode(Song s, int px) {
         if (s.online()) return online(s, px, true);
@@ -179,13 +202,17 @@ public final class ImageLoader {
 
     private Bitmap download(String url, int px) {
         try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
-            if (!response.isSuccessful() || response.body() == null) return null;
+            if (!response.isSuccessful() || response.body() == null) {
+                android.util.Log.w("Art", "HTTP " + response.code() + " " + url);
+                return null;
+            }
             byte[] bytes = response.body().bytes();
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
             return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sampled(bounds, px));
         } catch (Exception e) {
+            android.util.Log.w("Art", "download failed " + url + ": " + e);
             return null;
         }
     }

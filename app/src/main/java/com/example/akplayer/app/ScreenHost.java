@@ -7,6 +7,7 @@ import android.widget.Toast;
 
 import com.example.akplayer.online.Page;
 import com.example.akplayer.online.PageCache;
+import com.example.akplayer.online.YouTube;
 import com.example.akplayer.online.Section;
 import com.example.akplayer.playback.ImageLoader;
 import com.example.akplayer.playback.LocalLibrary;
@@ -62,10 +63,13 @@ public final class ScreenHost {
         }
     };
 
+    public static final String CHART_COUNTRY = "chart_country", CHART_COUNTRIES = "chart_countries";
+
     public ScreenHost(Activity activity) {
         this.activity = activity;
         prefs = activity.getPreferences(0);
         PageCache.init(activity);
+        YouTube.setChartCountry(prefs.getString(CHART_COUNTRY, null));
         pb = Playback.get(activity);
         images = ImageLoader.get(activity);
         ui = new Ui(activity);

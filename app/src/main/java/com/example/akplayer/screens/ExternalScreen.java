@@ -125,7 +125,7 @@ public final class ExternalScreen extends Screen {
     }
 
     private void externalHeader() {
-        playerHeader("Other apps", nav::showLibrary, ui.iconAt("refresh", 0.95f, this::show, "Refresh"));
+        playerHeader("Other apps", ui.iconAt("refresh", 0.95f, this::show, "Refresh"));
     }
 
     private void externalMessage(String message, String action, Runnable click) {

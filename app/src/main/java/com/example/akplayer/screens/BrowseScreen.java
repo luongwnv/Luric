@@ -12,6 +12,7 @@ import android.widget.TextView;
 
 import com.example.akplayer.app.Screen;
 import com.example.akplayer.app.ScreenHost;
+import com.example.akplayer.online.ChartCountry;
 import com.example.akplayer.online.OnlineItem;
 import com.example.akplayer.online.Page;
 import com.example.akplayer.online.YouTube;
@@ -73,14 +74,26 @@ public final class BrowseScreen extends Screen {
         play.setIconScale(0.68f);
         play.setVisibility(View.INVISIBLE);
         ui.add(h, play, 52, 55);
+        TextView country = null;
+        if (YouTube.CHARTS.equals(browseId)) {
+            country = ui.chipView(h, countryName(), false, this::pickCountry);
+            country.setContentDescription("Chart country");
+            ((LinearLayout.LayoutParams) country.getLayoutParams()).rightMargin = ui.dp(14);
+        }
+        TextView countryChip = country;
         ui.add(root(), h, -1, 56);
         ui.divider(root());
         Rows rows = new Rows(ui, images);
         ListView list = rows.listView();
         root().addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         if (pb.currentSong() != null) host.mini.show(false);
-        host.cachedPage("browse|" + browseId + "|" + params, () -> YouTube.browse(browseId, params), page -> {
+        String key = "browse|" + browseId + "|" + params + (YouTube.CHARTS.equals(browseId) ? "|song-charts|" + YouTube.getChartCountry() : "");
+        host.cachedPage(key, () -> YouTube.CHARTS.equals(browseId) ? YouTube.charts() : YouTube.browse(browseId, params), page -> {
             rows.clear();
+            if (countryChip != null) {
+                saveCountries();
+                countryChip.setText(countryName());
+            }
             if (!page.title.isEmpty()) label.setText(page.title);
             List<OnlineItem> songItems = page.songs();
             ArrayList<Song> all = new ArrayList<>();
@@ -203,5 +216,62 @@ public final class BrowseScreen extends Screen {
         }
         box.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
         return box;
+    }
+
+    private List<ChartCountry> countries() {
+        if (!YouTube.getChartCountries().isEmpty()) return YouTube.getChartCountries();
+        ArrayList<ChartCountry> saved = new ArrayList<>();
+        for (String line : host.prefs.getString(ScreenHost.CHART_COUNTRIES, "").split("\n")) {
+            int tab = line.lastIndexOf('\t');
+            if (tab > 0) saved.add(new ChartCountry(line.substring(0, tab), line.substring(tab + 1)));
+        }
+        return saved;
+    }
+
+    private void saveCountries() {
+        StringBuilder b = new StringBuilder();
+        for (ChartCountry c : YouTube.getChartCountries()) b.append(c.name).append('\t').append(c.code).append('\n');
+        if (b.length() > 0) host.prefs.edit().putString(ScreenHost.CHART_COUNTRIES, b.toString()).apply();
+    }
+
+    private String selectedCountry() {
+        String code = YouTube.getChartCountry();
+        return code != null ? code : YouTube.getChartShown();
+    }
+
+    private String countryName() {
+        String code = selectedCountry();
+        for (ChartCountry c : countries()) if (c.code.equals(code)) return c.name.toUpperCase(java.util.Locale.ROOT);
+        return "COUNTRY";
+    }
+
+    private void pickCountry() {
+        List<ChartCountry> all = countries();
+        if (all.isEmpty()) {
+            host.toast("Countries are still loading");
+            return;
+        }
+        String selected = selectedCountry();
+        LinearLayout list = host.drawers.open("Chart country");
+        for (ChartCountry c : all) {
+            boolean on = c.code.equals(selected);
+            TextView row = ui.text(c.name, 15, on ? Palette.PLAYER_TEXT : Palette.WHITE);
+            if (on) row.setTypeface(null, Typeface.BOLD);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(ui.dp(24), 0, ui.dp(15), 0);
+            row.setSingleLine();
+            row.setEllipsize(TextUtils.TruncateAt.END);
+            row.setOnClickListener(v -> host.drawers.close(() -> chooseCountry(c.code)));
+            ui.add(list, row, -1, 54);
+            ui.divider(list);
+        }
+    }
+
+    private void chooseCountry(String code) {
+        if (code.equals(selectedCountry())) return;
+        host.prefs.edit().putString(ScreenHost.CHART_COUNTRY, code).apply();
+        YouTube.setChartCountry(code);
+        nav.library().dropHome();
+        show();
     }
 }

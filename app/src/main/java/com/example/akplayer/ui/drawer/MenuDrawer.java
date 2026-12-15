@@ -13,7 +13,7 @@ public final class MenuDrawer extends HostComponent {
     }
 
     public void show() {
-        LinearLayout list = host.drawers.open("Astell&Kern");
+        LinearLayout list = host.drawers.open(host.drawers.appName());
         host.drawers.item(list, "Home", () -> {
             nav.showCategory("HOME");
         });
@@ -42,6 +42,27 @@ public final class MenuDrawer extends HostComponent {
             TextView info = ui.text("Luric is an independent music player made for Hi-Res players.", 14, Palette.MUTED);
             info.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
             ui.add(about, info, -1, -2);
+            ui.add(about, new android.view.View(host.activity), -1, 12);
+            ui.divider(about);
+            aboutRow(about, "Created by", "luongwnv", null);
+            aboutRow(about, "GitHub", "github.com/luongwnv", "https://github.com/luongwnv");
         });
+    }
+
+    private void aboutRow(LinearLayout list, String label, String value, String url) {
+        LinearLayout row = ui.column();
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(24), 0, ui.dp(15), 0);
+        row.addView(ui.text(label, 13, Palette.MUTED));
+        row.addView(ui.text(value, 15, url != null ? Palette.PLAYER_TEXT : Palette.WHITE));
+        if (url != null) row.setOnClickListener(v -> {
+            try {
+                host.activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+            } catch (Exception e) {
+                android.widget.Toast.makeText(host.activity, url, android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+        ui.add(list, row, -1, 62);
+        ui.divider(list);
     }
 }

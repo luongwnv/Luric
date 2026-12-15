@@ -29,7 +29,7 @@ public final class PlayerScreen extends Screen {
     private final LyricsPanel lyrics;
     private final SeekPositionTracker seekPosition = new SeekPositionTracker();
     private SeekBar seek;
-    private TextView elapsed, duration, queueIndex;
+    private TextView elapsed, duration;
     private boolean dragging;
     private PlayerIcon playIcon;
     private TextView sourceView;
@@ -63,7 +63,6 @@ public final class PlayerScreen extends Screen {
     public void resetViews() {
         playIcon = null;
         sourceView = null;
-        queueIndex = null;
         lyrics.reset();
     }
 
@@ -77,7 +76,6 @@ public final class PlayerScreen extends Screen {
     public void refreshControls() {
         if (playIcon != null) playIcon.setIcon(pb.isPlaying() ? "pause" : "play");
         if (sourceView != null) sourceView.setText(pb.sourceLabel());
-        if (queueIndex != null) queueIndex.setText(queueText());
         updateProgress();
     }
 
@@ -108,7 +106,7 @@ public final class PlayerScreen extends Screen {
         root().setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff35393c, Palette.PLAYER_BG, 0xff101215}));
         LinearLayout header = ui.row();
         header.setPadding(ui.dp(12), 0, ui.dp(12), 0);
-        ui.add(header, ui.icon("logo", true, nav::back, "Back"), 48, 48);
+        ui.add(header, ui.icon("logo", true, host.menu::show, "Menu"), 48, 48);
         TextView format = ui.text(source, 14, Palette.PLAYER_TEXT);
         format.setGravity(Gravity.CENTER);
         format.setSingleLine();
@@ -168,10 +166,6 @@ public final class PlayerScreen extends Screen {
         duration = ui.text(length > 0 ? Format.time(length) : "--:--", 13, 0xffb2afa8);
         duration.setGravity(Gravity.RIGHT);
         ui.weighted(times, elapsed);
-        TextView index = ui.text(external ? "" : queueText(), 12, 0xffaaa7a0);
-        if (!external) queueIndex = index;
-        index.setGravity(Gravity.CENTER);
-        ui.weighted(times, index);
         ui.weighted(times, duration);
         FrameLayout.LayoutParams timeBounds = new FrameLayout.LayoutParams(-1, ui.dp(28));
         timeBounds.topMargin = side + ui.dp(8);
@@ -300,10 +294,6 @@ public final class PlayerScreen extends Screen {
                 elapsed.setText(Format.time(pos));
             }
         }
-    }
-
-    private String queueText() {
-        return (pb.current + 1) + " / " + pb.queue.size();
     }
 
     private MediaController externalController() {
