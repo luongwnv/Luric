@@ -9,18 +9,19 @@
   All in one calm, dark player made for Hi-Res audio players.
 </p>
 
-<p align="center"><img src="docs/hero-1.0.1.png" alt="Luric overview" width="100%"></p>
+<p align="center"><img src="docs/hero-1.0.2.png" alt="Luric overview" width="100%"></p>
 
 ---
 
-## What's new in 1.0.1
+## What's new in 1.0.2
 
-- Downloaded songs keep their artwork and lyrics, so they look complete even offline.
-- Pages you've visited open instantly and refresh quietly in the background.
-- Starts in about a third of a second on a Hi-Res player, with smoother page changes.
-- The equalizer gets 13 more presets, a curve drawn through the bands, and a way to delete your own profiles.
+- Charts for 69 countries plus Global: pick a country and see its top artists and video charts.
+- New song charts: Top Songs and top Pop, Hip-Hop/Rap, R&B/Soul, Dance, Rock and more for each country, ready to play.
+- Home shows many more shelves.
+- A simpler bottom bar: Home always takes you home, and the app logo opens the menu.
+- Thumbnails that used to stay grey now load reliably.
 
-See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.1) for everything that changed.
+See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.2) for everything that changed.
 
 ## Why Luric
 
@@ -40,9 +41,18 @@ A personal feed that greets you with Quick Picks based on what you play, your re
 Find songs, videos, albums, artists and playlists, with your recent searches one tap away. Artist pages show top songs, albums, singles and videos, with play, shuffle and radio right at the top.
 
 <p align="center">
-  <img src="docs/screenshots/1.0.1/01-home.png" alt="Home" width="32%">
-  <img src="docs/screenshots/1.0.1/05-search.png" alt="Search" width="32%">
-  <img src="docs/screenshots/1.0.1/06-artist.png" alt="Artist page" width="32%">
+  <img src="docs/screenshots/1.0.2/01-home.png" alt="Home" width="32%">
+  <img src="docs/screenshots/1.0.2/05-search.png" alt="Search" width="32%">
+  <img src="docs/screenshots/1.0.2/06-artist.png" alt="Artist page" width="32%">
+</p>
+
+### Charts
+Pick any of 69 countries, or Global, and see its top artists, trending videos and top music videos. Song charts add Top Songs plus top Pop, Hip-Hop/Rap, R&B/Soul, Dance, Electronic, Rock, Alternative and K-Pop lists, each ready to play, download or save as a playlist.
+
+<p align="center">
+  <img src="docs/screenshots/1.0.2/13-charts.png" alt="Charts" width="32%">
+  <img src="docs/screenshots/1.0.2/07-chart-songs.png" alt="Top Songs chart" width="32%">
+  <img src="docs/screenshots/1.0.2/14-chart-country.png" alt="Chart country" width="32%">
 </p>
 
 ### Now playing
@@ -52,18 +62,18 @@ Large artwork or synced lyrics that follow the song line by line, with the curre
 See what plays next, with moving bars on the song that's playing, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
 
 <p align="center">
-  <img src="docs/screenshots/1.0.1/02-now-playing-lyrics.png" alt="Now playing with lyrics" width="32%">
-  <img src="docs/screenshots/1.0.1/03-queue.png" alt="Queue" width="32%">
-  <img src="docs/screenshots/1.0.1/04-song-options.png" alt="Song options" width="32%">
+  <img src="docs/screenshots/1.0.2/02-now-playing-lyrics.png" alt="Now playing with lyrics" width="32%">
+  <img src="docs/screenshots/1.0.2/03-queue.png" alt="Queue" width="32%">
+  <img src="docs/screenshots/1.0.2/04-song-options.png" alt="Song options" width="32%">
 </p>
 
 ### Your library
-Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
+Everything is one tap away in the menu, which opens from the app logo. Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
 
 <p align="center">
-  <img src="docs/screenshots/1.0.1/07-playlist.png" alt="Playlist" width="32%">
-  <img src="docs/screenshots/1.0.1/08-downloads.png" alt="Downloads" width="32%">
-  <img src="docs/screenshots/1.0.1/09-settings.png" alt="Playback settings" width="32%">
+  <img src="docs/screenshots/1.0.2/15-menu.png" alt="Menu" width="32%">
+  <img src="docs/screenshots/1.0.2/08-downloads.png" alt="Downloads" width="32%">
+  <img src="docs/screenshots/1.0.2/09-settings.png" alt="Playback settings" width="32%">
 </p>
 
 ### Equalizer and AMP
@@ -73,9 +83,9 @@ Over 30 ready-made presets, from genre profiles to Bass booster, Vocal booster a
 See and control the music playing in other apps without leaving Luric.
 
 <p align="center">
-  <img src="docs/screenshots/1.0.1/10-equalizer.png" alt="Equalizer" width="32%">
-  <img src="docs/screenshots/1.0.1/11-amp.png" alt="AMP" width="32%">
-  <img src="docs/screenshots/1.0.1/12-other-apps.png" alt="Other music apps" width="32%">
+  <img src="docs/screenshots/1.0.2/10-equalizer.png" alt="Equalizer" width="32%">
+  <img src="docs/screenshots/1.0.2/11-amp.png" alt="AMP" width="32%">
+  <img src="docs/screenshots/1.0.2/12-other-apps.png" alt="Other music apps" width="32%">
 </p>
 
 ### Mini player and widget
@@ -92,7 +102,7 @@ The mini player keeps the music going while you browse. Tap a song to play it, a
 
 ## Getting started
 
-1. Download **luric-1.0.1.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+1. Download **luric-1.0.2.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
 2. If asked, allow installing apps from this source, then tap **Install**.
 3. Open Luric and allow access to your music to see your local library.
 4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.
