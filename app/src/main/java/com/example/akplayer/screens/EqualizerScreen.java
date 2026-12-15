@@ -12,6 +12,7 @@ import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
@@ -24,12 +25,14 @@ import com.example.akplayer.eq.DeviceEqualizer;
 import com.example.akplayer.eq.EqPreferences;
 import com.example.akplayer.eq.SystemEqualizerService;
 import com.example.akplayer.ui.EqBandView;
+import com.example.akplayer.ui.EqCurveView;
 import com.example.akplayer.ui.Palette;
 import com.example.akplayer.ui.PlayerIcon;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -182,9 +185,12 @@ public final class EqualizerScreen extends Screen {
             HorizontalScrollView scroll = new HorizontalScrollView(activity);
             scroll.setFillViewport(true);
             scroll.setHorizontalScrollBarEnabled(false);
+            scroll.setHorizontalFadingEdgeEnabled(true);
+            scroll.setFadingEdgeLength(ui.dp(28));
             LinearLayout bands = ui.row();
             bands.setGravity(Gravity.CENTER);
             bands.setPadding(ui.dp(18), 0, ui.dp(18), 0);
+            EqCurveView curve = new EqCurveView(activity, bands, Palette.PLAYER_TEXT);
             for (short i = 0; i < equalizer.getNumberOfBands(); i++) {
                 final short band = i;
                 int freq = equalizer.getCenterFreq(i) / 1000;
@@ -202,6 +208,7 @@ public final class EqualizerScreen extends Screen {
                         selectedGain.setText(String.format(Locale.US, "GAIN    %.1f dB", actual / 100f));
                         selectedFreq.setText("FREQ    " + freq + " Hz");
                         note.setText(eqStatus());
+                        curve.invalidate();
                         return actual;
                     } catch (RuntimeException e) {
                         Toast.makeText(activity, "Unable to adjust EQ band", Toast.LENGTH_SHORT).show();
@@ -211,7 +218,10 @@ public final class EqualizerScreen extends Screen {
                 int width = Math.max(36, (int) (activity.getResources().getDisplayMetrics().widthPixels / activity.getResources().getDisplayMetrics().density - 36) / equalizer.getNumberOfBands());
                 ui.add(bands, v, width, -1);
             }
-            scroll.addView(bands);
+            FrameLayout graph = new FrameLayout(activity);
+            graph.addView(curve, new FrameLayout.LayoutParams(-1, -1));
+            graph.addView(bands, new FrameLayout.LayoutParams(-1, -1));
+            scroll.addView(graph);
             root().addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
             ui.divider(root());
             LinearLayout details = ui.column();
@@ -273,19 +283,35 @@ public final class EqualizerScreen extends Screen {
 
     private void showEqProfiles() {
         LinearLayout list = host.drawers.open("EQ PROFILES");
-        Set<String> stored = EqPreferences.profileIds(host.prefs);
-        ArrayList<String> ids = new ArrayList<>(stored);
-        Collections.sort(ids, (a, b) -> profileName(a).compareToIgnoreCase(profileName(b)));
+        ArrayList<String> own = new ArrayList<>(), presets = new ArrayList<>();
+        for (String id : EqPreferences.profileIds(host.prefs))
+            (EqPreferences.isUserProfile(id) || "default".equals(id) ? own : presets).add(id);
+        java.util.Comparator<String> byName = (a, b) -> profileName(a).compareToIgnoreCase(profileName(b));
+        Collections.sort(own, (a, b) -> "default".equals(a) ? -1 : "default".equals(b) ? 1 : byName.compare(a, b));
+        Collections.sort(presets, byName);
+        profileSection(list, "Your profiles", own);
+        host.drawers.item(list, "+  Save as new profile", this::saveEqProfile);
+        profileSection(list, "Presets", presets);
+    }
+
+    private void profileSection(LinearLayout list, String title, List<String> ids) {
+        TextView label = ui.sectionLabel();
+        label.setText(title.toUpperCase(Locale.ROOT));
+        ui.add(list, label, -1, -2);
         for (String id : ids) {
             LinearLayout item = ui.row();
-            item.setPadding(ui.dp(24), 0, ui.dp(18), 0);
-            TextView label = ui.text(profileName(id), 15, Palette.WHITE);
-            ui.weighted(item, label);
+            item.setPadding(ui.dp(24), 0, ui.dp(8), 0);
+            ui.weighted(item, ui.text(profileName(id), 15, Palette.WHITE));
             if (id.equals(profileId())) {
                 PlayerIcon check = ui.icon("check", true, () -> {
                 }, "Selected profile");
                 check.setClickable(false);
                 ui.add(item, check, 36, 44);
+            }
+            if (EqPreferences.isUserProfile(id)) {
+                PlayerIcon delete = ui.icon("close", true, () -> host.drawers.close(() -> confirmDelete(id)), "Delete " + profileName(id));
+                delete.setIconScale(0.7f);
+                ui.add(item, delete, 44, 44);
             }
             item.setOnClickListener(v -> host.drawers.close(() -> {
                 host.prefs.edit().putString("eq_profile_selected", id).apply();
@@ -299,7 +325,26 @@ public final class EqualizerScreen extends Screen {
             ui.add(list, item, -1, 54);
             ui.divider(list);
         }
-        host.drawers.item(list, "+  Save as new profile", this::saveEqProfile);
+    }
+
+    private void confirmDelete(String id) {
+        String name = profileName(id);
+        LinearLayout list = host.drawers.open("DELETE PROFILE");
+        TextView info = ui.text("Delete \"" + name + "\"? This can't be undone.", 15, Palette.WHITE);
+        info.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(16));
+        ui.add(list, info, -1, -2);
+        host.drawers.item(list, "DELETE", () -> {
+            boolean wasSelected = EqPreferences.delete(host.prefs, id);
+            if (wasSelected) {
+                try {
+                    applyProfile();
+                } catch (RuntimeException ignored) {
+                }
+            }
+            show();
+            Toast.makeText(activity, "Deleted " + name, Toast.LENGTH_SHORT).show();
+        });
+        host.drawers.item(list, "CANCEL", this::showEqProfiles);
     }
 
     private void saveEqProfile() {

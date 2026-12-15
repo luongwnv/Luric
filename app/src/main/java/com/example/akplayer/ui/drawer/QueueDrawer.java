@@ -13,7 +13,7 @@ import com.example.akplayer.app.HostComponent;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.Palette;
-import com.example.akplayer.ui.PlayerIcon;
+import com.example.akplayer.ui.PlayingBars;
 
 public final class QueueDrawer extends HostComponent {
     public QueueDrawer(ScreenHost host) {
@@ -44,10 +44,8 @@ public final class QueueDrawer extends HostComponent {
                 View shade = new View(activity);
                 shade.setBackgroundColor(0x99000000);
                 artBox.addView(shade, new FrameLayout.LayoutParams(-1, -1));
-                PlayerIcon playing = ui.icon(pb.isPlaying() ? "pause" : "play", true, () -> {
-                }, "Playing");
-                playing.setIconScale(0.6f);
-                playing.setClickable(false);
+                PlayingBars playing = new PlayingBars(activity, Palette.WHITE, pb::isPlaying);
+                playing.setContentDescription("Now playing");
                 artBox.addView(playing, new FrameLayout.LayoutParams(-1, -1));
             }
             ui.add(r, artBox, 48, 48);

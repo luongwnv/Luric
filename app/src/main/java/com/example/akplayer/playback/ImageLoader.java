@@ -72,7 +72,7 @@ public final class ImageLoader {
 
     public void loadFull(ImageView view, Song s, int px) {
         String key = key(s, px);
-        bind(view, key == null ? null : key + "#full", () -> s.online() ? fetch(YouTube.sized(s.artUrl, px), px, false) : decode(s, px));
+        bind(view, key == null ? null : key + "#full", () -> s.online() ? online(s, px, false) : decode(s, px));
     }
 
     public void loadUrl(ImageView view, String url, int px) {
@@ -130,7 +130,7 @@ public final class ImageLoader {
     }
 
     private Bitmap decode(Song s, int px) {
-        if (s.online()) return fetch(YouTube.sized(s.artUrl, px), px, true);
+        if (s.online()) return online(s, px, true);
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 Uri album = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, s.albumId);
@@ -149,6 +149,21 @@ public final class ImageLoader {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    private Bitmap online(Song s, int px, boolean crop) {
+        File saved = OfflineExtras.artFile(context, s.videoId);
+        if (saved != null) {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(saved.getPath(), bounds);
+            Bitmap b = BitmapFactory.decodeFile(saved.getPath(), sampled(bounds, px));
+            if (b != null) {
+                boolean video = s.artUrl != null && s.artUrl.contains("ytimg.com");
+                return shape(video ? trimBars(b) : b, crop);
+            }
+        }
+        return fetch(YouTube.sized(s.artUrl, px), px, crop);
     }
 
     private Bitmap fetch(String url, int px, boolean crop) {

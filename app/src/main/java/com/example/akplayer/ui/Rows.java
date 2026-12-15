@@ -27,6 +27,7 @@ public final class Rows extends BaseAdapter {
         Song song;
         Runnable click, more;
         View view;
+        java.util.function.Supplier<View> make;
     }
 
     private static final class Holder {
@@ -71,18 +72,19 @@ public final class Rows extends BaseAdapter {
     @Override
     public int getItemViewType(int i) {
         Row r = items.get(i);
-        return r.view != null ? IGNORE_ITEM_VIEW_TYPE : r.kind;
+        return r.view != null || r.make != null ? IGNORE_ITEM_VIEW_TYPE : r.kind;
     }
 
     @Override
     public boolean isEnabled(int i) {
         Row r = items.get(i);
-        return r.view == null && r.kind == ROW_ITEM;
+        return r.view == null && r.make == null && r.kind == ROW_ITEM;
     }
 
     @Override
     public View getView(int i, View convert, ViewGroup parent) {
         Row r = items.get(i);
+        if (r.view == null && r.make != null) r.view = r.make.get();
         if (r.view != null) return r.view;
         if (r.kind == ROW_HEADER) {
             TextView t = convert instanceof TextView ? (TextView) convert : ui.sectionLabel();
@@ -124,6 +126,14 @@ public final class Rows extends BaseAdapter {
         Row r = new Row();
         r.kind = ROW_ITEM;
         r.view = v;
+        items.add(r);
+    }
+
+    /** A view built only when the list first scrolls it into sight. */
+    public void lazy(java.util.function.Supplier<View> make) {
+        Row r = new Row();
+        r.kind = ROW_ITEM;
+        r.make = make;
         items.add(r);
     }
 

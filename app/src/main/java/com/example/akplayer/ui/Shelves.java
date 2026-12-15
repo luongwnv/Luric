@@ -1,6 +1,5 @@
 package com.example.akplayer.ui;
 
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -36,43 +35,45 @@ public final class Shelves {
         strip.setGravity(Gravity.TOP);
         strip.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(8));
         int colWidth = ui.context().getResources().getDisplayMetrics().widthPixels - ui.dp(64);
-        LinearLayout col = null;
-        for (int i = 0; i < section.items.size(); i++) {
-            if (i % 4 == 0) {
-                col = ui.column();
-                strip.addView(col, new LinearLayout.LayoutParams(colWidth, -2));
-            }
-            OnlineItem item = section.items.get(i);
-            Runnable click = clicks[i];
-            LinearLayout r = ui.row();
-            r.setPadding(ui.dp(6), 0, ui.dp(8), 0);
-            ImageView art = new ImageView(ui.context());
-            art.setBackground(ui.shape(0xff29282a, 2));
-            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            images.loadUrl(art, item.thumbnail, ui.dp(48));
-            ui.add(r, art, 48, 48);
-            LinearLayout texts = ui.column();
-            texts.setPadding(ui.dp(12), 0, 0, 0);
-            TextView t = ui.text(item.title, 15, Palette.WHITE);
-            t.setSingleLine();
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            texts.addView(t);
-            TextView sub = ui.text(item.artist != null && !item.artist.isEmpty() ? item.artist : item.subtitle, 12, Palette.MUTED);
-            sub.setSingleLine();
-            sub.setEllipsize(TextUtils.TruncateAt.END);
-            texts.addView(sub);
-            r.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
-            r.setOnClickListener(v -> click.run());
-            if (item.isPlayable()) r.setOnLongClickListener(v -> {
-                options.accept(Song.from(item));
-                return true;
-            });
-            col.addView(r, new LinearLayout.LayoutParams(-1, ui.dp(60)));
-        }
+        LinearLayout[] col = {null};
         scroll.addView(strip);
+        grow(scroll, strip, section.items.size(), 8, i -> {
+            if (i % 4 == 0) {
+                col[0] = ui.column();
+                strip.addView(col[0], new LinearLayout.LayoutParams(colWidth, -2));
+            }
+            col[0].addView(gridRow(section.items.get(i), clicks[i]), new LinearLayout.LayoutParams(-1, ui.dp(60)));
+        });
         swipe(scroll, colWidth);
         scroll.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
         return scroll;
+    }
+
+    private View gridRow(OnlineItem item, Runnable click) {
+        LinearLayout r = ui.row();
+        r.setPadding(ui.dp(6), 0, ui.dp(8), 0);
+        ImageView art = new ImageView(ui.context());
+        art.setBackground(ui.shape(0xff29282a, 2));
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        images.loadUrl(art, item.thumbnail, ui.dp(48));
+        ui.add(r, art, 48, 48);
+        LinearLayout texts = ui.column();
+        texts.setPadding(ui.dp(12), 0, 0, 0);
+        TextView t = ui.text(item.title, 15, Palette.WHITE);
+        t.setSingleLine();
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(t);
+        TextView sub = ui.text(item.artist != null && !item.artist.isEmpty() ? item.artist : item.subtitle, 12, Palette.MUTED);
+        sub.setSingleLine();
+        sub.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(sub);
+        r.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+        r.setOnClickListener(v -> click.run());
+        if (item.isPlayable()) r.setOnLongClickListener(v -> {
+            options.accept(Song.from(item));
+            return true;
+        });
+        return r;
     }
 
     public View carousel(Section section, Runnable[] clicks) {
@@ -82,39 +83,52 @@ public final class Shelves {
         LinearLayout strip = ui.row();
         strip.setGravity(Gravity.TOP);
         strip.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(8));
-        for (int i = 0; i < section.items.size(); i++) {
-            OnlineItem item = section.items.get(i);
-            Runnable click = clicks[i];
-            LinearLayout tile = ui.column();
-            tile.setPadding(ui.dp(4), 0, ui.dp(4), 0);
-            ImageView art = new ImageView(ui.context());
-            boolean round = OnlineItem.ARTIST.equals(item.type);
-            art.setBackground(round ? ui.oval(0xff29282a) : ui.shape(0xff29282a, 6));
-            art.setClipToOutline(true);
-            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            images.loadUrl(art, item.thumbnail, ui.dp(128));
-            ui.add(tile, art, 128, 128);
-            TextView t = ui.text(item.title, 14, Palette.WHITE);
-            if (round) t.setGravity(Gravity.CENTER_HORIZONTAL);
-            t.setSingleLine();
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            t.setPadding(0, ui.dp(6), 0, 0);
-            ui.add(tile, t, 128, -2);
-            TextView s = ui.text(item.subtitle, 12, Palette.MUTED);
-            s.setSingleLine();
-            s.setEllipsize(TextUtils.TruncateAt.END);
-            ui.add(tile, s, 128, -2);
-            tile.setOnClickListener(v -> click.run());
-            if (item.isPlayable()) tile.setOnLongClickListener(v -> {
-                options.accept(Song.from(item));
-                return true;
-            });
-            ui.add(strip, tile, 136, -2);
-        }
         scroll.addView(strip);
+        grow(scroll, strip, section.items.size(), 6, i -> ui.add(strip, tile(section.items.get(i), clicks[i]), 136, -2));
         swipe(scroll, 0);
         scroll.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
         return scroll;
+    }
+
+    private View tile(OnlineItem item, Runnable click) {
+        LinearLayout tile = ui.column();
+        tile.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        ImageView art = new ImageView(ui.context());
+        boolean round = OnlineItem.ARTIST.equals(item.type);
+        art.setBackground(round ? ui.oval(0xff29282a) : ui.shape(0xff29282a, 6));
+        art.setClipToOutline(true);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        images.loadUrl(art, item.thumbnail, ui.dp(128));
+        ui.add(tile, art, 128, 128);
+        TextView t = ui.text(item.title, 14, Palette.WHITE);
+        if (round) t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setSingleLine();
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setPadding(0, ui.dp(6), 0, 0);
+        ui.add(tile, t, 128, -2);
+        TextView s = ui.text(item.subtitle, 12, Palette.MUTED);
+        s.setSingleLine();
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        ui.add(tile, s, 128, -2);
+        tile.setOnClickListener(v -> click.run());
+        if (item.isPlayable()) tile.setOnLongClickListener(v -> {
+            options.accept(Song.from(item));
+            return true;
+        });
+        return tile;
+    }
+
+    // Builds the first batch now and the rest as the strip is swiped toward its end.
+    private void grow(HorizontalScrollView scroll, LinearLayout strip, int total, int batch, java.util.function.IntConsumer add) {
+        int[] built = {0};
+        Runnable more = () -> {
+            int end = Math.min(total, built[0] + batch);
+            for (; built[0] < end; built[0]++) add.accept(built[0]);
+        };
+        more.run();
+        scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (built[0] < total && x + v.getWidth() * 2 >= strip.getWidth()) more.run();
+        });
     }
 
     public View sectionHeader(String title, String action, Runnable click) {
@@ -127,8 +141,6 @@ public final class Shelves {
         r.addView(t);
         TextView a = ui.button(action, 12, click);
         a.setTextColor(Palette.PLAYER_TEXT);
-        a.setTypeface(null, Typeface.BOLD);
-        a.setLetterSpacing(.1f);
         a.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
         r.addView(a, new LinearLayout.LayoutParams(-2, -2));
         r.setLayoutParams(new AbsListView.LayoutParams(-1, -2));

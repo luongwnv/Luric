@@ -95,9 +95,7 @@ public final class Navigator {
         screen = new FrameLayout(activity);
         screen.setBackgroundColor(Palette.BG);
         LinearLayout shell = ui.column();
-        shell.setBackgroundColor(Palette.BG);
         root = ui.column();
-        root.setBackgroundColor(Palette.BG);
         shell.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
         navigation = ui.row();
         navigation.setBackgroundColor(Palette.NAV);
@@ -137,6 +135,7 @@ public final class Navigator {
             return insets;
         });
         activity.setContentView(screen);
+        activity.getWindow().setBackgroundDrawable(null);
         return root;
     }
 

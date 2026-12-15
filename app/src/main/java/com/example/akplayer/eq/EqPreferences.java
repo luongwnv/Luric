@@ -18,6 +18,24 @@ public final class EqPreferences {
         return ids;
     }
 
+    public static boolean isUserProfile(String id) {
+        return !"default".equals(id) && EqPresets.find(id) == null;
+    }
+
+    /** Removes a saved profile and its gains; falls back to the default profile if it was selected. */
+    public static boolean delete(SharedPreferences prefs, String id) {
+        if (!isUserProfile(id)) return false;
+        Set<String> ids = new HashSet<>(prefs.getStringSet("eq_profile_ids", Collections.singleton("default")));
+        ids.remove(id);
+        SharedPreferences.Editor edit = prefs.edit().putStringSet("eq_profile_ids", ids).remove("eq_profile_name_" + id);
+        String prefix = "eq_profile_" + id + "_";
+        for (String key : prefs.getAll().keySet()) if (key.startsWith(prefix)) edit.remove(key);
+        boolean selected = id.equals(prefs.getString("eq_profile_selected", "default"));
+        if (selected) edit.putString("eq_profile_selected", "default");
+        edit.apply();
+        return selected;
+    }
+
     public static String profileName(SharedPreferences prefs, String id) {
         EqPresets.Preset preset = EqPresets.find(id);
         return prefs.getString("eq_profile_name_" + id, preset == null ? "User EQ 01" : preset.name);

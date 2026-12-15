@@ -14,6 +14,7 @@ import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.LyricLine;
 import com.example.akplayer.online.Lyrics;
 import com.example.akplayer.online.LyricsSource;
+import com.example.akplayer.playback.OfflineExtras;
 import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.KaraokeText;
 import com.example.akplayer.ui.Palette;
@@ -94,12 +95,19 @@ final class LyricsPanel extends HostComponent {
         lyricsKey = key;
         lyrics = null;
         long duration = s.duration > 0 ? s.duration : pb.duration();
+        boolean downloaded = pb.isDownloaded(s);
         host.net.execute(() -> {
+            Lyrics saved = downloaded ? OfflineExtras.lyrics(activity, s.videoId) : null;
             Lyrics found = null;
-            try {
-                found = LyricsSource.find(s.online() ? s.videoId : null, s.title, s.artist, duration, source);
-            } catch (Throwable e) {
-                android.util.Log.w("Crimson/Lyrics", "lookup failed", e);
+            if (saved != null && source.equals(OfflineExtras.lyricsSource(activity, s.videoId))) found = saved;
+            else {
+                try {
+                    found = LyricsSource.find(s.online() ? s.videoId : null, s.title, s.artist, duration, source);
+                } catch (Throwable e) {
+                    android.util.Log.w("Crimson/Lyrics", "lookup failed", e);
+                }
+                if (found != null && downloaded) OfflineExtras.saveLyrics(activity, s.videoId, found, source);
+                if (found == null) found = saved;
             }
             Lyrics result = found;
             host.handler.post(() -> {

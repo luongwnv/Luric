@@ -36,9 +36,7 @@ public final class MoodsScreen extends Screen {
         ListView list = rows.listView();
         root().addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         if (pb.currentSong() != null) host.mini.show(false);
-        rows.view(host.skeletons.skeletonList(8));
-        rows.notifyDataSetChanged();
-        host.async(YouTube::moods, result -> {
+        host.cachedSections("moods", YouTube::moods, result -> {
             rows.clear();
             for (Section s : result) {
                 rows.header(s.title);
@@ -65,6 +63,9 @@ public final class MoodsScreen extends Screen {
                     rows.view(pair);
                 }
             }
+            rows.notifyDataSetChanged();
+        }, () -> {
+            rows.view(host.skeletons.skeletonMoods());
             rows.notifyDataSetChanged();
         }, e -> {
             rows.clear();

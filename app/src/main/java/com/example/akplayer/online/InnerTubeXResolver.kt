@@ -76,9 +76,13 @@ object InnerTubeXResolver {
         warmup = scope.launch {
             delay(delayMs)
             val start = SystemClock.elapsedRealtime()
+            val quiet = launch { while (true) { setJsPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); delay(500) } }
             runCatching {
                 bindSession()
                 extractor.prewarm()
+            }.also {
+                quiet.cancel()
+                setJsPriority(android.os.Process.THREAD_PRIORITY_DEFAULT)
             }.onFailure { if (it is CancellationException) throw it }
                 .onFailure { TrackLog.w(TAG, "warm-up failed: ${it.message}") }
                 .onSuccess {
@@ -87,6 +91,14 @@ object InnerTubeXResolver {
                         "warmed in ${SystemClock.elapsedRealtime() - start}ms"
                     )
                 }
+        }
+    }
+
+    // The library's JS engine thread is not ours to configure, so find it by name.
+    private fun setJsPriority(priority: Int) {
+        File("/proc/self/task").listFiles()?.forEach { task ->
+            val name = runCatching { File(task, "comm").readText().trim() }.getOrNull() ?: return@forEach
+            if (name.startsWith("InnerTubeX")) runCatching { android.os.Process.setThreadPriority(task.name.toInt(), priority) }
         }
     }
 
@@ -319,6 +331,6 @@ object InnerTubeXResolver {
     private const val LOW_KBPS = 64
     private const val EXCLUDE_MS = 10 * 60 * 1000L
     private const val MAX_REMEMBERED = 64
-    private const val WARM_DELAY_MS = 2_000L
+    private const val WARM_DELAY_MS = 6_000L
     private const val KEPT_PLAYERS = 3
 }

@@ -137,6 +137,11 @@ public final class Playback {
         StreamResolver.setAacOnly(prefs.getBoolean("aac_only", false));
         for (String id : prefs.getStringSet("aac_tracks", new java.util.HashSet<>()))
             StreamResolver.useAac(id);
+        downloader.execute(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            for (Song s : store.downloads())
+                if (!OfflineExtras.complete(context, s)) OfflineExtras.save(context, s);
+        });
     }
 
     private String cacheKey(String videoId) {
@@ -817,6 +822,7 @@ public final class Playback {
             }).cache();
             prefs.edit().putString("dl_key_" + s.videoId, key).apply();
             store.addDownload(s);
+            OfflineExtras.save(context, s);
             ok = true;
             android.util.Log.d("CrimsonPlayback", "Download done " + s.videoId);
         } catch (Exception e) {
@@ -841,6 +847,7 @@ public final class Playback {
         String key = prefs.getString("dl_key_" + s.videoId, null);
         prefs.edit().remove("dl_key_" + s.videoId).apply();
         store.removeDownload(s.videoId);
+        OfflineExtras.delete(context, s.videoId);
         changed();
         if (key != null) worker.execute(() -> {
             ensureCache();

@@ -25,7 +25,7 @@ final class SectionFeed extends HostComponent {
             clicks[i] = () -> nav.tapSong(list, n);
         }
         rows.header(title);
-        rows.view(host.shelves.carousel(new Section(title, items, true), clicks));
+        rows.lazy(() -> host.shelves.carousel(new Section(title, items, true), clicks));
     }
 
     void sections(Rows rows, List<Section> sections, boolean radioOnTap) {
@@ -60,11 +60,11 @@ final class SectionFeed extends HostComponent {
                 rows.view(host.shelves.sectionHeader(section.title, "SEE ALL", () -> nav.openBrowse(section.moreBrowseId, section.moreParams, section.title)));
             else rows.header(section.title);
             if (section.rows) {
-                rows.view(host.shelves.rowGrid(section, clicks));
+                rows.lazy(() -> host.shelves.rowGrid(section, clicks));
                 continue;
             }
             if (section.carousel) {
-                rows.view(host.shelves.carousel(section, clicks));
+                rows.lazy(() -> host.shelves.carousel(section, clicks));
                 continue;
             }
             for (int i = 0; i < section.items.size(); i++) {

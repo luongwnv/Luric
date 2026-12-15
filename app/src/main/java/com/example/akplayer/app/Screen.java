@@ -1,6 +1,5 @@
 package com.example.akplayer.app;
 
-import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -20,17 +19,20 @@ public abstract class Screen extends HostComponent {
     }
 
     protected void pageHeader(String title, Runnable action) {
+        playerHeader(title, nav::showLibrary, action == null ? null : ui.iconAt("refresh", 1.1f, action, "Refresh"));
+    }
+
+    /** The big player's header: logo on the left, a small centered title, one action on the right. */
+    protected void playerHeader(String title, Runnable back, View action) {
         LinearLayout header = ui.row();
-        header.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0);
-        ui.add(header, ui.icon("back", true, nav::showLibrary, "Back to library"), 40, 48);
-        TextView heading = ui.text(title, 28, Palette.WHITE);
+        header.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+        ui.add(header, ui.icon("logo", true, back, "Back"), 48, 48);
+        TextView heading = ui.text(title.toUpperCase(java.util.Locale.ROOT), 14, Palette.PLAYER_TEXT);
         heading.setGravity(Gravity.CENTER);
         heading.setSingleLine();
-        heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        heading.setLetterSpacing(-0.025f);
+        heading.setLetterSpacing(.05f);
         ui.weighted(header, heading);
-        if (action != null) ui.add(header, ui.iconAt("refresh", 1.1f, action, "Refresh"), 40, 48);
-        else ui.add(header, new View(activity), 40, 48);
-        ui.add(root(), header, -1, 56);
+        ui.add(header, action != null ? action : new View(activity), 48, 48);
+        ui.add(root(), header, -1, 48);
     }
 }

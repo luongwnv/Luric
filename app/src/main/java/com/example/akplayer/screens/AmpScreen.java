@@ -32,8 +32,7 @@ public final class AmpScreen extends Screen {
         LinearLayout content = ui.column();
         content.setPadding(ui.dp(20), ui.dp(18), ui.dp(20), 0);
         root().addView(content, new LinearLayout.LayoutParams(-1, -1));
-        TextView section = ui.text("OUTPUT GAIN", 12, Palette.PLAYER_DIM);
-        section.setLetterSpacing(.12f);
+        TextView section = ui.text("OUTPUT GAIN", 12, Palette.WHITE);
         ui.add(content, section, -1, 40);
         TextView description = ui.text("Adjust hardware gain in FiiO audio settings.", 14, Palette.MUTED);
         ui.add(content, description, -1, 36);

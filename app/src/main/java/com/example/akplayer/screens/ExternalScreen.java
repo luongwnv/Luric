@@ -125,14 +125,7 @@ public final class ExternalScreen extends Screen {
     }
 
     private void externalHeader() {
-        LinearLayout h = ui.row();
-        ui.add(h, ui.icon("back", true, nav::showLibrary, "Back"), 55, 55);
-        TextView title = ui.text("OTHER APPS", 13, Palette.WHITE);
-        title.setLetterSpacing(.08f);
-        ui.weighted(h, title);
-        ui.add(h, ui.iconAt("refresh", 0.95f, this::show, "Refresh"), 55, 55);
-        ui.add(root(), h, -1, 56);
-        ui.divider(root());
+        playerHeader("Other apps", nav::showLibrary, ui.iconAt("refresh", 0.95f, this::show, "Refresh"));
     }
 
     private void externalMessage(String message, String action, Runnable click) {

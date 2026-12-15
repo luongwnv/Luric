@@ -10,6 +10,7 @@ import android.widget.TextView;
 import com.example.akplayer.app.Screen;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.OnlineItem;
+import com.example.akplayer.online.PageCache;
 import com.example.akplayer.online.Section;
 import com.example.akplayer.online.YouTube;
 import com.example.akplayer.playback.OnlineStore;
@@ -29,7 +30,8 @@ public final class LibraryScreen extends Screen {
     private final SectionFeed feed;
     private String category = "HOME", localView = "SONGS", query = "";
     private List<Section> homeSections;
-    private boolean homeLoading;
+    private boolean homeLoading, homeSilent, homeSkipCache;
+    private static final String HOME_KEY = "home";
     private String homeError;
     private boolean homeStale;
     private String downloadSig = "";
@@ -169,7 +171,7 @@ public final class LibraryScreen extends Screen {
         if (home) fillOnlineHome(rows);
         else if (category.equals("PLAYLISTS")) renderPlaylists(rows);
         else renderList(rows);
-        host.spinner.restore(home && homeLoading);
+        host.spinner.restore(home && homeLoading && !homeSilent);
         root().addView(rows.listView(), new LinearLayout.LayoutParams(-1, 0, 1));
         host.mini.showHome();
     }
@@ -263,12 +265,17 @@ public final class LibraryScreen extends Screen {
     private void reloadHome() {
         homeSections = null;
         homeError = null;
+        homeSkipCache = true;
         show();
     }
 
     private void fillOnlineHome(Rows rows) {
-        pb.warmOnline();
+        host.handler.postDelayed(pb::warmOnline, 3000);
         List<Song> history = pb.store.history();
+        if (homeSections == null && homeError == null && !homeSkipCache) {
+            homeSections = PageCache.sections(HOME_KEY);
+            if (homeSections != null && !PageCache.isFresh(HOME_KEY)) loadHome(true);
+        }
         if (homeSections == null) {
             if (homeError != null) {
                 if (!history.isEmpty()) feed.songShelf(rows, "Recently played", history);
@@ -276,26 +283,7 @@ public final class LibraryScreen extends Screen {
                 return;
             }
             rows.view(host.skeletons.skeletonHome(!history.isEmpty()));
-            if (!homeLoading) {
-                homeLoading = true;
-                host.net.execute(() -> {
-                    List<Section> loaded = null;
-                    String err = null;
-                    try {
-                        loaded = withQuickPicks(YouTube.home());
-                    } catch (Exception e) {
-                        err = e.getMessage();
-                    }
-                    List<Section> result = loaded;
-                    String error = err;
-                    host.handler.post(() -> {
-                        homeLoading = false;
-                        homeSections = result;
-                        homeError = result == null ? (error == null ? "error" : error) : null;
-                        if (nav.isHomeShown() && category.equals("HOME")) refreshHome();
-                    });
-                });
-            }
+            loadHome(false);
             return;
         }
         if (homeSections.isEmpty()) {
@@ -305,6 +293,36 @@ public final class LibraryScreen extends Screen {
         feed.sections(rows, homeSections.subList(0, 1), false);
         if (!history.isEmpty()) feed.songShelf(rows, "Recently played", history);
         feed.sections(rows, homeSections.subList(1, homeSections.size()), false);
+    }
+
+    private void loadHome(boolean silent) {
+        if (homeLoading) return;
+        homeLoading = true;
+        homeSilent = silent;
+        host.net.execute(() -> {
+            List<Section> loaded = null;
+            String err = null;
+            boolean changed = false;
+            try {
+                loaded = withQuickPicks(YouTube.home());
+                changed = PageCache.putSections(HOME_KEY, loaded);
+            } catch (Exception e) {
+                err = e.getMessage();
+            }
+            List<Section> result = loaded;
+            String error = err;
+            boolean update = !silent || changed;
+            host.handler.post(() -> {
+                homeLoading = false;
+                homeSkipCache = false;
+                if (silent && result == null) return;
+                if (update) {
+                    homeSections = result;
+                    homeError = result == null ? (error == null ? "error" : error) : null;
+                }
+                if (!silent && nav.isHomeShown() && category.equals("HOME")) refreshHome();
+            });
+        });
     }
 
     private List<Section> withQuickPicks(List<Section> home) {

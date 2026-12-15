@@ -39,6 +39,20 @@ public class EqBandView extends View {
         return top() + (max - gain) * (bottom() - top()) / (float) (max - min);
     }
 
+    public float thumbY() {
+        return yForGain();
+    }
+
+    public float zeroY() {
+        return top() + max * (bottom() - top()) / (float) (max - min);
+    }
+
+    public void setGain(short value) {
+        gain = value;
+        setContentDescription(String.format(Locale.US, "%d Hz, %.1f dB", frequency, gain / 100f));
+        invalidate();
+    }
+
     private float top() {
         return getHeight() * .12f;
     }
@@ -74,30 +88,52 @@ public class EqBandView extends View {
         c.drawText(f, cx, bottom() + 17 * d, paint);
     }
 
+    private float downX, downY;
+    private boolean dragging;
+
+    // Vertical drags move the band; sideways swipes are left to the scroll view, and a tap only selects.
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (!available || max <= min) return false;
+        int slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                getParent().requestDisallowInterceptTouchEvent(true);
+                downX = e.getX();
+                downY = e.getY();
+                dragging = false;
+                return true;
             case MotionEvent.ACTION_MOVE:
-                float f = Math.max(0f, Math.min(1f, (e.getY() - top()) / (bottom() - top())));
-                int mb = Math.round((max - f * (max - min)) / 10f) * 10;
-                gain = (short) Math.max(min, Math.min(max, mb));
-                gain = listener.onGainChanged(gain);
-                setContentDescription(String.format(Locale.US, "%d Hz, %.1f dB", frequency, gain / 100f));
-                invalidate();
+                if (!dragging) {
+                    float dx = Math.abs(e.getX() - downX), dy = Math.abs(e.getY() - downY);
+                    if (dx > slop && dx > dy) return false;
+                    if (dy <= slop) return true;
+                    dragging = true;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
+                moveTo(e.getY());
                 return true;
             case MotionEvent.ACTION_UP:
                 getParent().requestDisallowInterceptTouchEvent(false);
+                if (!dragging) gain = listener.onGainChanged(gain);
+                dragging = false;
                 performClick();
                 return true;
             case MotionEvent.ACTION_CANCEL:
                 getParent().requestDisallowInterceptTouchEvent(false);
+                dragging = false;
                 return true;
             default:
                 return false;
         }
+    }
+
+    private void moveTo(float y) {
+        float f = Math.max(0f, Math.min(1f, (y - top()) / (bottom() - top())));
+        int mb = Math.round((max - f * (max - min)) / 10f) * 10;
+        gain = (short) Math.max(min, Math.min(max, mb));
+        gain = listener.onGainChanged(gain);
+        setContentDescription(String.format(Locale.US, "%d Hz, %.1f dB", frequency, gain / 100f));
+        invalidate();
     }
 
     @Override

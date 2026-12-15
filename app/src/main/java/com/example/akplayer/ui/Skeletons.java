@@ -14,19 +14,132 @@ public final class Skeletons {
 
     public View skeletonList(int count) {
         LinearLayout col = ui.column();
-        col.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
+        listRows(col, count);
+        return pulse(col);
+    }
+
+    public View skeletonMoods() {
+        LinearLayout col = ui.column();
+        int[] groups = {5, 4};
+        for (int g : groups) {
+            skeletonHeader(col);
+            for (int i = 0; i < g; i++) {
+                LinearLayout pair = ui.row();
+                pair.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4));
+                for (int j = 0; j < 2; j++) {
+                    View pill = new View(ui.context());
+                    pill.setBackground(ui.shape(0xff24272a, 4));
+                    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, ui.dp(48), 1);
+                    p.leftMargin = j == 0 ? 0 : ui.dp(8);
+                    pair.addView(pill, p);
+                }
+                col.addView(pair);
+            }
+        }
+        return pulse(col);
+    }
+
+    public View skeletonBrowse(String browseId) {
+        LinearLayout col = ui.column();
+        if (browseId.startsWith("UC")) {
+            artistHero(col);
+            seeAllHeader(col);
+            listRows(col, 5);
+        } else if (browseId.equals("FEmusic_charts")) {
+            carousel(col, true);
+            skeletonHeader(col);
+            gridRows(col, 4);
+        } else if (browseId.startsWith("FEmusic_")) {
+            if (browseId.equals("FEmusic_new_releases")) albumHero(col);
+            carousel(col, true);
+            carousel(col, true);
+        } else {
+            albumHero(col);
+            listRows(col, 6);
+        }
+        return pulse(col);
+    }
+
+    private void listRows(LinearLayout col, int count) {
         for (int i = 0; i < count; i++) {
             LinearLayout r = ui.row();
-            r.setPadding(0, ui.dp(8), 0, ui.dp(8));
+            r.setPadding(ui.dp(20), ui.dp(7), ui.dp(14), ui.dp(7));
             bone(r, 48, 48, 0);
             LinearLayout t = ui.column();
             t.setPadding(ui.dp(14), 0, 0, 0);
-            bone(t, i % 2 == 0 ? 190 : 150, 13, 0);
-            bone(t, i % 2 == 0 ? 110 : 90, 10, 9);
+            bone(t, i % 2 == 0 ? 190 : 150, 14, 0);
+            bone(t, i % 2 == 0 ? 110 : 90, 11, 12);
             r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
-            col.addView(r);
+            col.addView(r, new LinearLayout.LayoutParams(-1, ui.dp(76)));
         }
-        return pulse(col);
+    }
+
+    private void gridRows(LinearLayout col, int count) {
+        LinearLayout grid = ui.column();
+        grid.setPadding(ui.dp(18), 0, ui.dp(18), ui.dp(8));
+        for (int i = 0; i < count; i++) {
+            LinearLayout r = ui.row();
+            bone(r, 48, 48, 0);
+            LinearLayout t = ui.column();
+            t.setPadding(ui.dp(12), 0, 0, 0);
+            bone(t, i % 2 == 0 ? 200 : 160, 13, 0);
+            bone(t, i % 2 == 0 ? 110 : 90, 10, 8);
+            r.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            grid.addView(r, new LinearLayout.LayoutParams(-1, ui.dp(60)));
+        }
+        col.addView(grid);
+    }
+
+    private void carousel(LinearLayout col, boolean seeAll) {
+        if (seeAll) seeAllHeader(col);
+        else skeletonHeader(col);
+        LinearLayout tiles = ui.row();
+        tiles.setGravity(Gravity.TOP);
+        tiles.setPadding(ui.dp(16), ui.dp(4), 0, ui.dp(8));
+        for (int i = 0; i < 3; i++) {
+            LinearLayout t = ui.column();
+            t.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+            bone(t, 128, 128, 0);
+            bone(t, 100, 12, 10);
+            bone(t, 70, 9, 7);
+            tiles.addView(t, new LinearLayout.LayoutParams(ui.dp(136), -2));
+        }
+        col.addView(tiles);
+    }
+
+    private void seeAllHeader(LinearLayout col) {
+        LinearLayout h = ui.row();
+        h.setPadding(ui.dp(22), ui.dp(22), ui.dp(22), ui.dp(12));
+        bone(h, 120, 11, 0);
+        h.addView(new View(ui.context()), new LinearLayout.LayoutParams(0, 1, 1));
+        bone(h, 48, 11, 0);
+        col.addView(h);
+    }
+
+    private void albumHero(LinearLayout col) {
+        LinearLayout box = ui.row();
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(ui.dp(20), ui.dp(16), ui.dp(20), ui.dp(8));
+        View art = bone(box, 128, 128, 0);
+        art.setBackground(ui.shape(0xff26272a, 6));
+        LinearLayout info = ui.column();
+        info.setPadding(ui.dp(16), 0, 0, 0);
+        bone(info, 150, 18, 0);
+        bone(info, 110, 11, 14);
+        bone(info, 80, 11, 8);
+        box.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        col.addView(box);
+    }
+
+    private void artistHero(LinearLayout col) {
+        LinearLayout box = ui.column();
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(8));
+        View art = bone(box, 150, 150, 0);
+        art.setBackground(ui.oval(0xff26272a));
+        bone(box, 140, 20, 20);
+        bone(box, 100, 11, 12);
+        col.addView(box);
     }
 
     public View skeletonHome(boolean picks) {

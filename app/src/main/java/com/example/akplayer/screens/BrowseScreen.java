@@ -79,9 +79,7 @@ public final class BrowseScreen extends Screen {
         ListView list = rows.listView();
         root().addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         if (pb.currentSong() != null) host.mini.show(false);
-        rows.view(host.skeletons.skeletonList(8));
-        rows.notifyDataSetChanged();
-        host.async(() -> YouTube.browse(browseId, params), page -> {
+        host.cachedPage("browse|" + browseId + "|" + params, () -> YouTube.browse(browseId, params), page -> {
             rows.clear();
             if (!page.title.isEmpty()) label.setText(page.title);
             List<OnlineItem> songItems = page.songs();
@@ -129,6 +127,9 @@ public final class BrowseScreen extends Screen {
             feed.sections(rows, page.sections, false, artist ? page.title : null);
             if (rows.isEmpty() || !artist && songItems.isEmpty() && page.sections.isEmpty())
                 rows.view(ui.message("Nothing to show here.", null, null));
+            rows.notifyDataSetChanged();
+        }, () -> {
+            rows.view(host.skeletons.skeletonBrowse(browseId));
             rows.notifyDataSetChanged();
         }, e -> {
             rows.clear();

@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.widget.Toast;
 
+import com.example.akplayer.online.Page;
+import com.example.akplayer.online.PageCache;
 import com.example.akplayer.online.Section;
 import com.example.akplayer.playback.ImageLoader;
 import com.example.akplayer.playback.LocalLibrary;
@@ -63,6 +65,7 @@ public final class ScreenHost {
     public ScreenHost(Activity activity) {
         this.activity = activity;
         prefs = activity.getPreferences(0);
+        PageCache.init(activity);
         pb = Playback.get(activity);
         images = ImageLoader.get(activity);
         ui = new Ui(activity);
@@ -84,6 +87,28 @@ public final class ScreenHost {
 
     public void toast(String s) {
         Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+    }
+
+    public void cachedPage(String key, Callable<Page> load, Consumer<Page> render, Runnable loading, Consumer<Exception> failed) {
+        cached(PageCache.page(key), PageCache.isFresh(key), load, v -> PageCache.putPage(key, v), render, loading, failed);
+    }
+
+    public void cachedSections(String key, Callable<List<Section>> load, Consumer<List<Section>> render, Runnable loading, Consumer<Exception> failed) {
+        cached(PageCache.sections(key), PageCache.isFresh(key), load, v -> PageCache.putSections(key, v), render, loading, failed);
+    }
+
+    private <T> void cached(T hit, boolean fresh, Callable<T> load, java.util.function.Predicate<T> save, Consumer<T> render, Runnable loading, Consumer<Exception> failed) {
+        if (hit != null) render.accept(hit);
+        else loading.run();
+        if (hit != null && fresh) return;
+        async(() -> {
+            T value = load.call();
+            return save.test(value) || hit == null ? value : null;
+        }, value -> {
+            if (value != null) render.accept(value);
+        }, e -> {
+            if (hit == null) failed.accept(e);
+        });
     }
 
     public <T> void async(Callable<T> load, Consumer<T> done, Consumer<Exception> failed) {

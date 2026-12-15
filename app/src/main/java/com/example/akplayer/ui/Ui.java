@@ -170,9 +170,7 @@ public final class Ui {
     }
 
     public TextView sectionLabel() {
-        TextView t = text("", 12, Palette.MUTED);
-        t.setLetterSpacing(.14f);
-        t.setTypeface(null, Typeface.BOLD);
+        TextView t = text("", 12, Palette.WHITE);
         t.setSingleLine();
         t.setEllipsize(TextUtils.TruncateAt.END);
         t.setPadding(dp(22), dp(18), dp(22), dp(6));
