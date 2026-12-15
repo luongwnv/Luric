@@ -13,6 +13,15 @@
 
 ---
 
+## What's new in 1.0.1
+
+- Downloaded songs keep their artwork and lyrics, so they look complete even offline.
+- Pages you've visited open instantly and refresh quietly in the background.
+- Starts in about a third of a second on a Hi-Res player, with smoother page changes.
+- The equalizer gets 13 more presets, a curve drawn through the bands, and a way to delete your own profiles.
+
+See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.1) for everything that changed.
+
 ## Why Luric
 
 On a Hi-Res player you usually juggle a streaming app for discovery, a local player for your files, and the system settings for the sound. Luric puts all of it in one place, built for the small screen of a Hi-Res player.
@@ -25,7 +34,7 @@ On a Hi-Res player you usually juggle a streaming app for discovery, a local pla
 ## Features
 
 ### Home
-A personal feed that greets you with Quick Picks based on what you play, your recently played songs, and fresh shelves of albums, playlists and videos. Swipe through each shelf, or jump into Moods & genres, New releases and Charts.
+A personal feed that greets you with Quick Picks based on what you play, your recently played songs, and fresh shelves of albums, playlists and videos. Swipe through each shelf, or jump into Moods & genres, New releases and Charts. Pages you've opened before appear right away and update quietly in the background.
 
 ### Search and artists
 Find songs, videos, albums, artists and playlists, with your recent searches one tap away. Artist pages show top songs, albums, singles and videos, with play, shuffle and radio right at the top.
@@ -40,7 +49,7 @@ Find songs, videos, albums, artists and playlists, with your recent searches one
 Large artwork or synced lyrics that follow the song line by line, with the current words lit up as they are sung. Long titles scroll so you can read them in full, and play, skip, shuffle, repeat, favorite and add to playlist are all on one screen.
 
 ### Queue and song options
-See what plays next, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
+See what plays next, with moving bars on the song that's playing, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
 
 <p align="center">
   <img src="docs/screenshots/02-now-playing-lyrics.png" alt="Now playing with lyrics" width="32%">
@@ -49,7 +58,7 @@ See what plays next, jump to any song, and hold a long title to read it. Every s
 </p>
 
 ### Your library
-Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar.
+Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
 
 <p align="center">
   <img src="docs/screenshots/07-playlist.png" alt="Playlist" width="32%">
@@ -58,7 +67,7 @@ Play the music stored on your player by song, album or artist. Save the songs yo
 </p>
 
 ### Equalizer and AMP
-Ready-made genre profiles, fine adjustments band by band, and your own saved profiles. The AMP page takes you straight to your player's output gain settings.
+Over 30 ready-made presets, from genre profiles to Bass booster, Vocal booster and Loudness. Adjust 20 bands one by one while a curve shows the shape of your sound, swipe sideways to reach every band, and save or delete your own profiles. The AMP page takes you straight to your player's output gain settings.
 
 ### Other music apps
 See and control the music playing in other apps without leaving Luric.
@@ -77,12 +86,13 @@ The mini player keeps the music going while you browse. Tap a song to play it, a
 - Crossfade between songs, from off to 12 seconds
 - Even out loudness between songs
 - Skip silent parts
+- Lyrics source: automatic or a source of your choice
 - Song cache size for smoother playback
 - Sleep timer to stop the music after a set time
 
 ## Getting started
 
-1. Download **luric-1.0.0.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+1. Download **luric-1.0.1.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
 2. If asked, allow installing apps from this source, then tap **Install**.
 3. Open Luric and allow access to your music to see your local library.
 4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.
