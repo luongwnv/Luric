@@ -9,7 +9,7 @@
   All in one calm, dark player made for Hi-Res audio players.
 </p>
 
-<p align="center"><img src="docs/hero.png" alt="Luric overview" width="100%"></p>
+<p align="center"><img src="docs/hero-1.0.1.png" alt="Luric overview" width="100%"></p>
 
 ---
 
@@ -40,9 +40,9 @@ A personal feed that greets you with Quick Picks based on what you play, your re
 Find songs, videos, albums, artists and playlists, with your recent searches one tap away. Artist pages show top songs, albums, singles and videos, with play, shuffle and radio right at the top.
 
 <p align="center">
-  <img src="docs/screenshots/01-home.png" alt="Home" width="32%">
-  <img src="docs/screenshots/05-search.png" alt="Search" width="32%">
-  <img src="docs/screenshots/06-artist.png" alt="Artist page" width="32%">
+  <img src="docs/screenshots/1.0.1/01-home.png" alt="Home" width="32%">
+  <img src="docs/screenshots/1.0.1/05-search.png" alt="Search" width="32%">
+  <img src="docs/screenshots/1.0.1/06-artist.png" alt="Artist page" width="32%">
 </p>
 
 ### Now playing
@@ -52,18 +52,18 @@ Large artwork or synced lyrics that follow the song line by line, with the curre
 See what plays next, with moving bars on the song that's playing, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
 
 <p align="center">
-  <img src="docs/screenshots/02-now-playing-lyrics.png" alt="Now playing with lyrics" width="32%">
-  <img src="docs/screenshots/03-queue.png" alt="Queue" width="32%">
-  <img src="docs/screenshots/04-song-options.png" alt="Song options" width="32%">
+  <img src="docs/screenshots/1.0.1/02-now-playing-lyrics.png" alt="Now playing with lyrics" width="32%">
+  <img src="docs/screenshots/1.0.1/03-queue.png" alt="Queue" width="32%">
+  <img src="docs/screenshots/1.0.1/04-song-options.png" alt="Song options" width="32%">
 </p>
 
 ### Your library
 Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
 
 <p align="center">
-  <img src="docs/screenshots/07-playlist.png" alt="Playlist" width="32%">
-  <img src="docs/screenshots/08-downloads.png" alt="Downloads" width="32%">
-  <img src="docs/screenshots/09-settings.png" alt="Playback settings" width="32%">
+  <img src="docs/screenshots/1.0.1/07-playlist.png" alt="Playlist" width="32%">
+  <img src="docs/screenshots/1.0.1/08-downloads.png" alt="Downloads" width="32%">
+  <img src="docs/screenshots/1.0.1/09-settings.png" alt="Playback settings" width="32%">
 </p>
 
 ### Equalizer and AMP
@@ -73,9 +73,9 @@ Over 30 ready-made presets, from genre profiles to Bass booster, Vocal booster a
 See and control the music playing in other apps without leaving Luric.
 
 <p align="center">
-  <img src="docs/screenshots/10-equalizer.png" alt="Equalizer" width="32%">
-  <img src="docs/screenshots/11-amp.png" alt="AMP" width="32%">
-  <img src="docs/screenshots/12-other-apps.png" alt="Other music apps" width="32%">
+  <img src="docs/screenshots/1.0.1/10-equalizer.png" alt="Equalizer" width="32%">
+  <img src="docs/screenshots/1.0.1/11-amp.png" alt="AMP" width="32%">
+  <img src="docs/screenshots/1.0.1/12-other-apps.png" alt="Other music apps" width="32%">
 </p>
 
 ### Mini player and widget
