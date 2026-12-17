@@ -1,15 +1,22 @@
 package com.example.akplayer;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 import com.example.akplayer.app.Navigator;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.eq.SystemEqualizerService;
+import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.playback.LocalLibrary;
 import com.example.akplayer.playback.Playback;
 import com.example.akplayer.ui.Palette;
@@ -39,6 +46,7 @@ public class MainActivity extends Activity implements Playback.Listener {
         else if (SHOW_PLAYER.equals(getIntent().getAction()) && host.pb.currentSong() != null)
             nav.showPlayer();
         else if (SHOW_DOWNLOADS.equals(getIntent().getAction())) nav.showCategory("DOWNLOADS");
+        handleSessionGrant(getIntent());
         nav.startTicking();
     }
 
@@ -72,6 +80,7 @@ public class MainActivity extends Activity implements Playback.Listener {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (handleSessionGrant(intent)) return;
         if (SystemEqualizerService.SHOW_EQ.equals(intent.getAction())) nav.showEqualizer();
         else if (SHOW_PLAYER.equals(intent.getAction()) && host.pb.currentSong() != null && !nav.isPlayerShown())
             nav.openPlayer();
@@ -79,6 +88,48 @@ public class MainActivity extends Activity implements Playback.Listener {
             nav.library().clearQuery();
             nav.showCategory("DOWNLOADS");
         }
+    }
+
+    private static final Pattern GRANT_LINK = Pattern.compile("spotiflac://session-grant\\S*grant=\\S+");
+    private String pastedGrant;
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) takeCopiedGrant();
+    }
+
+    // Browsers often block the page's jump back to the app; its fallback is a "Copy link" button.
+    private void takeCopiedGrant() {
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).getText();
+        Matcher link = text == null ? null : GRANT_LINK.matcher(text);
+        if (link == null || !link.find() || link.group().equals(pastedGrant)) return;
+        pastedGrant = link.group();
+        if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip();
+        handleSessionGrant(new Intent(Intent.ACTION_VIEW, Uri.parse(pastedGrant)));
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        com.example.akplayer.online.UserActivity.touched();
+        return super.dispatchTouchEvent(event);
+    }
+
+    private boolean handleSessionGrant(Intent intent) {
+        Uri uri = intent == null ? null : intent.getData();
+        if (uri == null || !"spotiflac".equalsIgnoreCase(uri.getScheme())
+                || !("session-grant".equalsIgnoreCase(uri.getHost()) || "/session-grant".equalsIgnoreCase(uri.getPath())))
+            return false;
+        String extensionId = uri.getQueryParameter("state");
+        String grant = uri.getQueryParameter("grant");
+        if (grant == null || grant.isEmpty()) grant = uri.getQueryParameter("session_grant");
+        String code = grant == null ? "" : grant;
+        host.async(() -> ExtensionManager.completeSignedSessionGrant(extensionId, code),
+                complete -> host.toast(complete ? "Verification complete. Try again." : "Could not complete the verification"),
+                e -> host.toast("Could not complete the verification"));
+        return true;
     }
 
     @Override

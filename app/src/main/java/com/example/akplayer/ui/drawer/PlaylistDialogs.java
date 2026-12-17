@@ -38,10 +38,7 @@ public final class PlaylistDialogs extends HostComponent {
         }));
         boolean online = false;
         for (Song s : p.songs) if (s.online() && !pb.isDownloaded(s)) online = true;
-        if (online) host.drawers.item(d, "Download all", () -> {
-            pb.download(p.songs);
-            host.toast("Downloading " + p.name);
-        });
+        if (online) host.drawers.item(d, "Download all", () -> host.songOptions.downloadAll(p.songs, p.name, null));
         host.drawers.item(d, "Delete playlist", () -> {
             LinearLayout c = host.drawers.open("DELETE PLAYLIST");
             TextView q = ui.text("Delete \"" + p.name + "\"? The songs stay in your library.", 15, Palette.WHITE);

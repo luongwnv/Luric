@@ -39,6 +39,14 @@ class ChunkedDataSource(
         val got = openPiece()
         val total = totalLength(upstream.responseHeaders)
         if (total == null) {
+            if (upstream.uri?.scheme == "file") {
+                upstream.close()
+                opened = false
+                straight = true
+                val fullLength = upstream.open(dataSpec)
+                opened = true
+                return fullLength
+            }
             straight = true
             return got
         }

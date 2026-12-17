@@ -3,6 +3,7 @@ package com.example.akplayer.ui;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.text.TextUtils;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AbsListView;
@@ -33,7 +34,16 @@ public final class Rows extends BaseAdapter {
     private static final class Holder {
         ImageView art;
         TextView title, sub;
+        PlayerIcon badge;
+        ImageView logo;
         View more;
+    }
+
+    private java.util.function.Function<Song, String> badges;
+
+    /** A small quality tag shown between the labels and the "more" button. */
+    public void setBadges(java.util.function.Function<Song, String> badges) {
+        this.badges = badges;
     }
 
     private final Ui ui;
@@ -97,9 +107,35 @@ public final class Rows extends BaseAdapter {
         h.sub.setText(r.sub);
         if (r.song != null) images.load(h.art, r.song, ui.dp(48));
         else images.loadUrl(h.art, r.art, ui.dp(48));
+        String badge = badges == null || r.song == null ? null : badges.apply(r.song);
+        int logo = badge == null ? 0 : badge.equals("HI-RES") ? com.example.akplayer.R.drawable.q_hires
+                : badge.equals("LOSSLESS") ? com.example.akplayer.R.drawable.q_lossless
+                : badge.equals("ATMOS") || badge.equals("DOLBY") ? com.example.akplayer.R.drawable.q_dolby : 0;
+        h.badge.setVisibility(badge != null && logo == 0 ? View.VISIBLE : View.GONE);
+        h.logo.setVisibility(logo != 0 ? View.VISIBLE : View.GONE);
+        if (logo != 0) {
+            h.logo.setImageResource(logo);
+            int side = badge.equals("ATMOS") || badge.equals("DOLBY") ? ui.dp(2) : 0;
+            int pad = badge.equals("HI-RES") ? ui.dp(1) : 0;
+            h.logo.setPadding(side, pad, side, pad);
+            h.logo.setContentDescription(badge);
+        } else if (badge != null) {
+            h.badge.setIcon(badge.equals("HD") ? "q_hd" : "q_sd");
+            h.badge.setContentDescription(badge);
+        }
         h.more.setVisibility(r.more == null ? View.INVISIBLE : View.VISIBLE);
         h.more.setOnClickListener(r.more == null ? null : x -> r.more.run());
         return v;
+    }
+
+    public boolean setSub(Song song, String sub) {
+        boolean changed = false;
+        for (Row r : items)
+            if (r.song == song && !java.util.Objects.equals(r.sub, sub)) {
+                r.sub = sub;
+                changed = true;
+            }
+        return changed;
     }
 
     public void header(String title) {
@@ -156,6 +192,20 @@ public final class Rows extends BaseAdapter {
         ui.add(labels, h.title, -1, 29);
         ui.add(labels, h.sub, -1, 24);
         r.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        h.badge = new PlayerIcon(ui.context(), "q_sd", Palette.MUTED, () -> {
+        }, "");
+        h.badge.setClickable(false);
+        h.badge.setFocusable(false);
+        h.badge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(ui.dp(24), ui.dp(20));
+        badgeParams.leftMargin = ui.dp(8);
+        r.addView(h.badge, badgeParams);
+        h.logo = new ImageView(ui.context());
+        h.logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        h.logo.setVisibility(View.GONE);
+        LinearLayout.LayoutParams logoParams = new LinearLayout.LayoutParams(ui.dp(24), ui.dp(20));
+        logoParams.leftMargin = ui.dp(8);
+        r.addView(h.logo, logoParams);
         h.more = ui.iconAt("more", 0.85f, () -> {
         }, "More");
         h.more.setFocusable(false);
@@ -166,7 +216,7 @@ public final class Rows extends BaseAdapter {
     }
 
     public ListView listView() {
-        ListView list = new ListView(ui.context());
+        ListView list = new MoreAwareList(ui.context());
         list.setDivider(null);
         list.setSelector(new ColorDrawable(0x14ffffff));
         list.setCacheColorHint(Color.TRANSPARENT);
@@ -178,5 +228,55 @@ public final class Rows extends BaseAdapter {
         });
         if (items.size() > 80) list.setFastScrollEnabled(true);
         return list;
+    }
+
+    // The fast scroller claims touches within 48dp of the right edge, so it is shown a shifted x for touches on "more".
+    private static final class MoreAwareList extends ListView {
+        private boolean onMore;
+
+        MoreAwareList(android.content.Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) onMore = hitsMore(event.getX(), event.getY());
+            if (!onMore) return super.onInterceptTouchEvent(event);
+            MotionEvent shifted = shifted(event);
+            try {
+                return super.onInterceptTouchEvent(shifted);
+            } finally {
+                shifted.recycle();
+            }
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent event) {
+            if (!onMore) return super.onTouchEvent(event);
+            MotionEvent shifted = shifted(event);
+            try {
+                return super.onTouchEvent(shifted);
+            } finally {
+                shifted.recycle();
+            }
+        }
+
+        private MotionEvent shifted(MotionEvent event) {
+            MotionEvent copy = MotionEvent.obtain(event);
+            copy.setLocation(getWidth() / 2f, event.getY());
+            return copy;
+        }
+
+        private boolean hitsMore(float x, float y) {
+            for (int i = 0; i < getChildCount(); i++) {
+                View row = getChildAt(i);
+                if (!(row.getTag() instanceof Holder) || y < row.getTop() || y >= row.getBottom()) continue;
+                View more = ((Holder) row.getTag()).more;
+                float cx = x - row.getLeft(), cy = y - row.getTop();
+                return more.getVisibility() == View.VISIBLE && cx >= more.getLeft() && cx < more.getRight()
+                        && cy >= more.getTop() && cy < more.getBottom();
+            }
+            return false;
+        }
     }
 }

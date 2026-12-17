@@ -13,15 +13,16 @@
 
 ---
 
-## What's new in 1.0.2
+## What's new in 1.0.3
 
-- Charts for 69 countries plus Global: pick a country and see its top artists and video charts.
-- New song charts: Top Songs and top Pop, Hip-Hop/Rap, R&B/Soul, Dance, Rock and more for each country, ready to play.
-- Home shows many more shelves.
-- A simpler bottom bar: Home always takes you home, and the app logo opens the menu.
-- Thumbnails that used to stay grey now load reliably.
+- Community extensions for search, downloads and lyrics, with repositories and provider priority.
+- Dolby Atmos tracks now play with sound, even on players without a Dolby decoder.
+- Downloads show the quality of each file (Hi-Res, Lossless, Dolby Atmos, SD) and full file details in the song menu.
+- Search your downloads, and choose All sources, Default (the built-in source only) or a single extension when searching.
+- Skipping a song fades the current one out first, and going back keeps your scroll position.
+- Lyrics for extension tracks, and a smoother Home right after opening the app.
 
-See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.2) for everything that changed.
+See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.3) for everything that changed.
 
 ## Why Luric
 
@@ -97,12 +98,15 @@ The mini player keeps the music going while you browse. Tap a song to play it, a
 - Even out loudness between songs
 - Skip silent parts
 - Lyrics source: automatic or a source of your choice
+- Community extensions for search, downloads and lyrics, with repository management and provider priority
 - Song cache size for smoother playback
 - Sleep timer to stop the music after a set time
 
+See the [extension format](docs/EXTENSIONS.md) to publish a repository or provider manifest.
+
 ## Getting started
 
-1. Download **luric-1.0.2.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+1. Download **luric-1.0.3.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
 2. If asked, allow installing apps from this source, then tap **Install**.
 3. Open Luric and allow access to your music to see your local library.
 4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.

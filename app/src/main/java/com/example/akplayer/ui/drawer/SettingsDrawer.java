@@ -8,6 +8,7 @@ import android.widget.TextView;
 import com.example.akplayer.app.HostComponent;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.LyricsSource;
+import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.playback.Playback;
 import com.example.akplayer.ui.Palette;
 import com.example.akplayer.ui.PlayerIcon;
@@ -48,7 +49,8 @@ public final class SettingsDrawer extends HostComponent {
                 {"ON", "On", "Skips silent gaps inside songs"},
                 {"OFF", "Off", "Plays every song exactly as recorded"}}, pb.skipSilence() ? "ON" : "OFF", v -> pb.setSkipSilence("ON".equals(v)), null));
         String ls = lyricsSource();
-        settingRow(list, "Lyrics source", lyricsLabel(ls), () -> optionsPage("LYRICS SOURCE", LYRICS_SOURCES, ls, this::setLyricsSource, "Songs on your device always use LRCLIB."));
+        settingRow(list, "Lyrics source", lyricsLabel(ls), () -> optionsPage("LYRICS SOURCE", lyricsOptions(), ls, this::setLyricsSource, "Songs on your device always use LRCLIB."));
+        settingRow(list, "Extensions", ExtensionManager.installed().size() + " installed", host.extensions::show);
         long usedMb = pb.cacheUsedBytes() / (1024 * 1024);
         settingRow(list, "Song cache", usedMb + " MB of 1024 MB used", () -> {
             LinearLayout page = host.drawers.page("SONG CACHE", this::reopen);
@@ -64,7 +66,7 @@ public final class SettingsDrawer extends HostComponent {
     }
 
     private static final String[][] LYRICS_SOURCES = {
-            {LyricsSource.AUTO, "Automatic", "YouTube Music first, then LRCLIB, preferring lyrics that follow the song"},
+            {LyricsSource.AUTO, "Automatic", "YouTube Music, LRCLIB and installed extensions"},
             {LyricsSource.YOUTUBE, "YouTube Music", "Lyrics matched to the exact song that is playing"},
             {LyricsSource.LRCLIB, "LRCLIB", "Community lyrics matched by title, artist and length"}};
 
@@ -78,13 +80,28 @@ public final class SettingsDrawer extends HostComponent {
 
     public String lyricsLabel(String source) {
         for (String[] o : LYRICS_SOURCES) if (o[0].equals(source)) return o[1];
+        if (source.startsWith(LyricsSource.EXTENSION_PREFIX)) {
+            String id = source.substring(LyricsSource.EXTENSION_PREFIX.length());
+            for (ExtensionManager.InstalledExtension extension : ExtensionManager.installed())
+                if (extension.getId().equals(id)) return extension.getName();
+        }
         return LYRICS_SOURCES[0][1];
+    }
+
+    private String[][] lyricsOptions() {
+        java.util.ArrayList<String[]> options = new java.util.ArrayList<>();
+        java.util.Collections.addAll(options, LYRICS_SOURCES);
+        for (ExtensionManager.InstalledExtension extension : ExtensionManager.installed()) {
+            if (extension.getEnabled() && extension.supports("lyrics"))
+                options.add(new String[]{LyricsSource.EXTENSION_PREFIX + extension.getId(), extension.getName(), extension.getDescription().isEmpty() ? "Community lyrics source" : extension.getDescription()});
+        }
+        return options.toArray(new String[0][]);
     }
 
     public void showLyricsSource(Runnable after) {
         LinearLayout page = host.drawers.open("LYRICS SOURCE");
         String current = lyricsSource();
-        for (String[] o : LYRICS_SOURCES)
+        for (String[] o : lyricsOptions())
             optionRow(page, o[1], o[2], o[0].equals(current), () -> {
                 setLyricsSource(o[0]);
                 host.drawers.close(after);

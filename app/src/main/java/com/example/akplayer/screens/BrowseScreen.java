@@ -13,6 +13,7 @@ import android.widget.TextView;
 import com.example.akplayer.app.Screen;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.ChartCountry;
+import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.online.OnlineItem;
 import com.example.akplayer.online.Page;
 import com.example.akplayer.online.YouTube;
@@ -88,7 +89,15 @@ public final class BrowseScreen extends Screen {
         root().addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         if (pb.currentSong() != null) host.mini.show(false);
         String key = "browse|" + browseId + "|" + params + (YouTube.CHARTS.equals(browseId) ? "|song-charts|" + YouTube.getChartCountry() : "");
-        host.cachedPage(key, () -> YouTube.CHARTS.equals(browseId) ? YouTube.charts() : YouTube.browse(browseId, params), page -> {
+        host.cachedPage(key, () -> {
+            if (YouTube.CHARTS.equals(browseId)) return YouTube.charts();
+            if (browseId.startsWith("extbrowse:")) {
+                Page page = ExtensionManager.browsePage(browseId);
+                if (page == null) throw new IllegalStateException("Extension page could not be loaded");
+                return page;
+            }
+            return YouTube.browse(browseId, params);
+        }, page -> {
             rows.clear();
             if (countryChip != null) {
                 saveCountries();
@@ -98,7 +107,7 @@ public final class BrowseScreen extends Screen {
             List<OnlineItem> songItems = page.songs();
             ArrayList<Song> all = new ArrayList<>();
             for (OnlineItem i : songItems) all.add(Song.from(i));
-            boolean artist = browseId.startsWith("UC");
+            boolean artist = browseId.startsWith("UC") || ExtensionManager.isExtensionArtistBrowseId(browseId);
             String name = page.title.isEmpty() ? (fallbackTitle == null ? "Playlist" : fallbackTitle) : page.title;
             if (!all.isEmpty()) {
                 play.setVisibility(View.VISIBLE);
@@ -127,9 +136,7 @@ public final class BrowseScreen extends Screen {
                 save.setVisibility(View.VISIBLE);
                 save.setOnClickListener(v -> {
                     if (host.hero.downloadedCount(all) < all.size()) {
-                        pb.download(all);
-                        host.toast("Downloading " + name);
-                        host.hero.update();
+                        host.songOptions.downloadAll(all, name, host.hero::update);
                     } else host.toast("Already downloaded");
                 });
                 host.hero.bind(save, all);

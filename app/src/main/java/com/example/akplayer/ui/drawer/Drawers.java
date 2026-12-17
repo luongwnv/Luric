@@ -183,6 +183,41 @@ public final class Drawers {
         ui.divider(list);
     }
 
+    public void choice(LinearLayout list, String title, String description, Runnable action) {
+        choice(list, title, description, false, action);
+    }
+
+    public void choice(LinearLayout list, String title, String description, boolean selected, Runnable action) {
+        LinearLayout row = ui.row();
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(ui.dp(24), ui.dp(7), ui.dp(12), ui.dp(7));
+        if (action != null) row.setBackground(ui.pressable());
+        LinearLayout text = ui.column();
+        TextView heading = ui.text(title, 15, selected ? Palette.PLAYER_TEXT : Palette.WHITE);
+        if (selected) heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setSingleLine();
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        ui.add(text, heading, -1, 23);
+        int height = 54;
+        if (description != null && !description.trim().isEmpty()) {
+            TextView detail = ui.text(description, 12, Palette.MUTED);
+            detail.setMaxLines(2);
+            detail.setEllipsize(TextUtils.TruncateAt.END);
+            ui.add(text, detail, -1, 30);
+            height = 70;
+        }
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        if (selected) {
+            com.example.akplayer.ui.PlayerIcon check = ui.compactIcon("done", true, () -> {}, "Selected");
+            check.setClickable(false);
+            check.setFocusable(false);
+            ui.add(row, check, 32, 48);
+        }
+        if (action != null) row.setOnClickListener(v -> close(action));
+        ui.add(list, row, -1, height);
+        ui.divider(list);
+    }
+
     public LinearLayout page(String title, Runnable back) {
         boolean sub = back != null;
         if (drawerPanel == null) return open(title);

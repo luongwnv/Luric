@@ -18,20 +18,63 @@ object LyricsSource {
     const val AUTO = "AUTO"
     const val YOUTUBE = "YOUTUBE"
     const val LRCLIB = "LRCLIB"
+    const val EXTENSION_PREFIX = "EXT:"
 
     @JvmStatic
     fun find(videoId: String?, title: String, artist: String?, durationMs: Long, source: String): Lyrics? {
-        val youtube = if (source == LRCLIB || videoId == null) null else cache["yt|$videoId"]
-            ?: runCatching { YouTube.lyrics(videoId) }
+        val extensionId = source.takeIf { it.startsWith(EXTENSION_PREFIX) }?.removePrefix(EXTENSION_PREFIX)
+        val youtubeId = if (source == LRCLIB || extensionId != null || videoId == null) null
+            else if (videoId.startsWith("ext:")) youtubeMatch(videoId, title, artist, durationMs) else videoId
+        val youtube = if (youtubeId == null) null else cache["yt|$youtubeId"]
+            ?: runCatching { YouTube.lyrics(youtubeId) }
                 .onFailure { TrackLog.w("Lyrics", "youtube failed", it) }
-                .getOrNull()?.also { cache["yt|$videoId"] = it }
-        val needLrclib = (source != YOUTUBE || videoId == null) && youtube?.synced != true
+                .getOrNull()?.also { cache["yt|$youtubeId"] = it }
+        val needLrclib = (source != YOUTUBE || youtubeId == null) && youtube?.synced != true
         val lrclib = if (!needLrclib) null else runCatching { find(title, artist, durationMs) }
             .onFailure { TrackLog.w("Lyrics", "lrclib failed", it) }.getOrNull()
-        val picked = youtube?.takeIf { it.synced } ?: lrclib?.takeIf { it.synced } ?: youtube ?: lrclib
-        TrackLog.d("Lyrics", "source=$source video=$videoId youtube=${youtube?.synced} lrclib=${lrclib?.synced} picked=${picked?.synced}")
+        val extension = if (source == AUTO || extensionId != null) runCatching {
+            ExtensionManager.lyrics(videoId, title, artist, durationMs, extensionId)
+        }.onFailure { TrackLog.w("Lyrics", "extension source failed", it) }.getOrNull() else null
+        val picked = if (extensionId != null) {
+            extension?.takeIf { it.synced } ?: lrclib?.takeIf { it.synced } ?: extension ?: lrclib
+        } else {
+            youtube?.takeIf { it.synced }
+                ?: lrclib?.takeIf { it.synced }
+                ?: extension?.takeIf { it.synced }
+                ?: youtube ?: lrclib ?: extension
+        }
+        TrackLog.d("Lyrics", "source=$source video=$videoId youtube=${youtube?.synced} lrclib=${lrclib?.synced} extension=${extension?.synced} picked=${picked?.synced}")
         return picked
     }
+
+    private val youtubeMatches = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    // Extension tracks have no YouTube id; the same song on YouTube Music carries its matched lyrics.
+    private fun youtubeMatch(videoId: String, title: String, artist: String?, durationMs: Long): String? {
+        youtubeMatches[videoId]?.let { return it.ifEmpty { null } }
+        val cleanTitle = clean(title)
+        val mainArtist = artist?.split(",", "&", " x ", " feat", " ft.")?.firstOrNull()?.trim().orEmpty()
+        val wanted = normalize(cleanTitle.replace(FEATURING, ""))
+        val match = runCatching {
+            YouTube.search("$cleanTitle $mainArtist".trim(), YouTube.FILTER_SONGS).flatMap { it.items }
+                .filter { it.isPlayable }
+                .firstOrNull { item ->
+                    val name = normalize(item.title.replace(FEATURING, ""))
+                    val sameTitle = wanted.isNotEmpty() && (name == wanted || name.startsWith(wanted) || wanted.startsWith(name))
+                    val sameArtist = mainArtist.isEmpty() || normalize(item.artist ?: item.subtitle).contains(normalize(mainArtist))
+                    val closeLength = durationMs <= 0 || item.durationMs <= 0 || kotlin.math.abs(item.durationMs - durationMs) < 10_000
+                    sameTitle && sameArtist && closeLength
+                }?.videoId
+        }.onFailure { TrackLog.w("Lyrics", "youtube match failed", it) }.getOrNull()
+        youtubeMatches[videoId] = match.orEmpty()
+        TrackLog.d("Lyrics", "youtube match $videoId -> $match")
+        return match
+    }
+
+    private val FEATURING = Regex("""\s*[(\[](feat|ft|with)\.?\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
+
+    private fun normalize(s: String) = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").replace('đ', 'd').filter { it.isLetterOrDigit() }
 
     @JvmStatic
     fun find(title: String, artist: String?, durationMs: Long): Lyrics? {

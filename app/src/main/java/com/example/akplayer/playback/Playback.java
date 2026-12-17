@@ -17,6 +17,7 @@ import androidx.media3.common.Player;
 import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
@@ -34,6 +35,7 @@ import com.example.akplayer.PlayerWidget;
 import com.example.akplayer.R;
 import com.example.akplayer.online.ChunkedDataSource;
 import com.example.akplayer.online.Http;
+import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.online.OnlineItem;
 import com.example.akplayer.online.StreamResolver;
 import com.example.akplayer.online.YouTube;
@@ -47,8 +49,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The one player of the app, outliving the activity: local files on MediaPlayer
- * (what the FiiO firmware decodes best), YouTube Music on ExoPlayer through a
+ * The one player of the app, outliving the activity: everything on ExoPlayer, whose
+ * output the FiiO firmware matches to the track, with MediaPlayer for local files
+ * ExoPlayer cannot read. YouTube Music goes through a
  * resolve-on-open, chunked, cached data source, with the next song resolved and
  * its first megabyte cached while the current one plays.
  */
@@ -75,10 +78,11 @@ public final class Playback {
     public final OnlineStore store;
 
     private MediaPlayer local;
-    private boolean localReady;
+    private boolean localReady, viaMediaPlayer;
     private ExoPlayer exo;
     private SimpleCache cache;
-    private CacheDataSource.Factory cachedFactory, playerFactory, downloadFactory;
+    private CacheDataSource.Factory cachedFactory, playerFactory;
+    private DataSource.Factory sourceFactory;
     private SimpleCache downloads;
     private final ExecutorService downloader = Executors.newSingleThreadExecutor(r -> new Thread(r, "crimson-download"));
     private final java.util.LinkedHashMap<String, Song> pendingDownloads = new java.util.LinkedHashMap<>();
@@ -91,7 +95,9 @@ public final class Playback {
     private float fadeGain = 1f;
     private long fadeInMs, fadeInStart;
     private boolean fadeInPending;
-    private static final long MANUAL_FADE_MS = 700;
+    private static final long SKIP_DIP_MS = 450;
+    private long holdUntil;
+    private final Runnable releaseHold = this::releaseHold;
     private static final AudioAttributes ATTRS = new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build();
     private final Runnable watch = this::watchEnd;
     private final Runnable fadeInStep = this::fadeInStep;
@@ -105,7 +111,7 @@ public final class Playback {
                 else applyVolume();
                 prefetchNext();
             }
-            if (state == Player.STATE_ENDED && isOnline()) onEnded();
+            if (state == Player.STATE_ENDED && onExo()) onEnded();
             changed();
         }
 
@@ -131,14 +137,17 @@ public final class Playback {
 
     private Playback(Context context) {
         this.context = context;
+        ExtensionManager.init(context);
         prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE);
         store = new OnlineStore(context);
         StreamResolver.setMaxKbps(qualityKbps(quality()));
         StreamResolver.setAacOnly(prefs.getBoolean("aac_only", false));
         for (String id : prefs.getStringSet("aac_tracks", new java.util.HashSet<>()))
             StreamResolver.useAac(id);
+        long startedAt = System.currentTimeMillis();
         downloader.execute(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            sweepExtensionFiles(startedAt);
             for (Song s : store.downloads())
                 if (!OfflineExtras.complete(context, s)) OfflineExtras.save(context, s);
         });
@@ -146,7 +155,16 @@ public final class Playback {
 
     private String cacheKey(String videoId) {
         String saved = prefs.getString("dl_key_" + videoId, null);
-        return saved != null ? saved : "yt:" + videoId + (StreamResolver.needsAac(videoId) ? ":aac" : "");
+        String source = videoId.startsWith("ext:") ? "ext:" : "yt:";
+        return saved != null ? saved : source + videoId + (StreamResolver.needsAac(videoId) ? ":aac" : "");
+    }
+
+    private String cacheKey(String videoId, String qualityId) {
+        String saved = prefs.getString("dl_key_" + videoId, null);
+        if (saved != null) return saved;
+        String source = videoId.startsWith("ext:") ? "ext:" : "yt:";
+        return source + videoId + (StreamResolver.needsAac(videoId) ? ":aac" : "")
+                + (qualityId == null || qualityId.isEmpty() ? "" : ":quality:" + qualityId);
     }
 
     /**
@@ -167,6 +185,16 @@ public final class Playback {
     public void setQuality(String value) {
         prefs.edit().putString("quality", value).apply();
         StreamResolver.setMaxKbps(qualityKbps(value));
+    }
+
+    public String streamQuality(String videoId) {
+        return videoId == null ? null : prefs.getString("stream_quality_" + videoId, null);
+    }
+
+    public void setStreamQuality(String videoId, String qualityId) {
+        if (videoId == null || videoId.isEmpty() || qualityId == null || qualityId.isEmpty()) return;
+        prefs.edit().putString("stream_quality_" + videoId, qualityId).apply();
+        StreamResolver.invalidate(videoId);
     }
 
     private static int qualityKbps(String q) {
@@ -230,16 +258,25 @@ public final class Playback {
         return current >= 0 && current < queue.size() ? queue.get(current) : null;
     }
 
-    boolean isOnline() {
+    boolean onExo() {
         Song s = currentSong();
-        return s != null && s.online();
+        return s != null && (s.online() || !viaMediaPlayer);
     }
 
     public void playList(List<Song> list, int index) {
         radio = false;
-        queue.clear();
-        queue.addAll(list);
+        if (!sameQueue(list)) {
+            queue.clear();
+            queue.addAll(list);
+        }
         play(index);
+    }
+
+    private boolean sameQueue(List<Song> list) {
+        if (list.size() != queue.size()) return false;
+        for (int i = 0; i < list.size(); i++)
+            if (!list.get(i).key().equals(queue.get(i).key())) return false;
+        return true;
     }
 
     public void playNext(Song s) {
@@ -326,8 +363,32 @@ public final class Playback {
 
     // ---- playing ---------------------------------------------------------------
 
+    // A manual skip dips the playing song out first and starts the next one once it is quiet.
     public void play(int index) {
-        play(index, Math.min(MANUAL_FADE_MS, crossfadeSeconds() * 1000L));
+        boolean dip = isPlaying();
+        if (dip) fadeOutCurrent(SKIP_DIP_MS);
+        main.removeCallbacks(releaseHold);
+        holdUntil = dip ? SystemClock.uptimeMillis() + SKIP_DIP_MS : 0;
+        play(index, 0);
+    }
+
+    private boolean holding() {
+        return holdUntil > SystemClock.uptimeMillis();
+    }
+
+    private void releaseHold() {
+        main.removeCallbacks(releaseHold);
+        if (holdUntil == 0) return;
+        holdUntil = 0;
+        if (onExo()) {
+            if (exo != null) exo.setPlayWhenReady(true);
+        } else if (local != null && localReady && !sleepExpired()) {
+            try {
+                if (!local.isPlaying()) local.start();
+            } catch (IllegalStateException ignored) {
+            }
+        }
+        changed();
     }
 
     private void play(int index, long fadeMs) {
@@ -343,8 +404,8 @@ public final class Playback {
         retries = 0;
         error = null;
         Song s = queue.get(current);
-        if (s.online()) playOnline(s);
-        else playLocal(s);
+        viaMediaPlayer = false;
+        playOnline(s);
         startService();
         kickWatch();
         changed();
@@ -397,10 +458,11 @@ public final class Playback {
     }
 
     private void fadeOutCurrent(long ms) {
-        if (isOnline() && exo != null) {
+        if (onExo() && exo != null) {
             ExoPlayer old = exo;
             exo = null;
             old.removeListener(exoListener);
+            old.removeAnalyticsListener(formatListener);
             old.setAudioAttributes(ATTRS, false);
             fading.add(new Fader(old, null, old.getVolume(), ms));
         } else if (local != null && localReady) {
@@ -492,7 +554,8 @@ public final class Playback {
                 localReady = true;
                 if (fadeInPending) startFadeIn();
                 else applyVolume();
-                if (!sleepExpired()) p.start();
+                if (holding()) main.postDelayed(releaseHold, holdUntil - SystemClock.uptimeMillis());
+                else if (!sleepExpired()) p.start();
                 changed();
                 prefetchNext();
             });
@@ -515,19 +578,83 @@ public final class Playback {
         player.setMediaSource(source(s));
         applyVolume();
         player.prepare();
-        player.setPlayWhenReady(true);
-        store.played(s);
+        boolean hold = holding();
+        player.setPlayWhenReady(!hold);
+        if (hold) main.postDelayed(releaseHold, holdUntil - SystemClock.uptimeMillis());
+        if (s.online()) store.played(s);
     }
 
     private androidx.media3.exoplayer.source.MediaSource source(Song s) {
         ensureCache();
+        if (!s.online())
+            return new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(new DefaultDataSource.Factory(context))
+                    .createMediaSource(new MediaItem.Builder().setUri(s.uri).setMediaId(s.key()).build());
+        Uri downloadedFile = downloadedFileUri(s);
+        if (downloadedFile != null) {
+            MediaItem item = new MediaItem.Builder().setUri(downloadedFile).setMediaId(s.videoId).build();
+            return new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(new DefaultDataSource.Factory(context))
+                    .createMediaSource(item);
+        }
         return new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(isDownloaded(s) ? playerFactory : cachedFactory).createMediaSource(mediaItem(s));
     }
 
+    private Uri downloadedFileUri(Song s) {
+        if (s == null || !s.online() || !isDownloaded(s) || downloads == null) return null;
+        try {
+            Uri redirected = androidx.media3.datasource.cache.ContentMetadata.getRedirectedUri(
+                    downloads.getContentMetadata(cacheKey(s.videoId)));
+            if (redirected == null || !"file".equalsIgnoreCase(redirected.getScheme())) return null;
+            File extensionRoot = new File(context.getFilesDir(), "extension_data").getCanonicalFile();
+            File file = new File(redirected.getPath()).getCanonicalFile();
+            if (!file.getPath().startsWith(extensionRoot.getPath() + File.separator) || !file.isFile()) return null;
+            if (cachedCompletely(cacheKey(s.videoId), file.length())) return null;
+            return Uri.fromFile(file);
+        } catch (Exception e) {
+            android.util.Log.w("CrimsonPlayback", "Could not use downloaded extension file for " + s.videoId, e);
+            return null;
+        }
+    }
+
+    private boolean cachedCompletely(String key, long expected) {
+        long length = androidx.media3.datasource.cache.ContentMetadata.getContentLength(downloads.getContentMetadata(key));
+        return length > 0 && length == expected && downloads.isCached(key, 0, length);
+    }
+
+    private void sweepExtensionFiles(long before) {
+        File[] extensions = new File(context.getFilesDir(), "extension_data").listFiles();
+        if (extensions == null) return;
+        ensureCache();
+        java.util.Map<String, String> referenced = new java.util.HashMap<>();
+        try {
+            for (Song s : store.downloads()) {
+                String key = cacheKey(s.videoId);
+                Uri uri = androidx.media3.datasource.cache.ContentMetadata.getRedirectedUri(downloads.getContentMetadata(key));
+                if (uri != null && "file".equals(uri.getScheme()) && uri.getPath() != null)
+                    referenced.put(new File(uri.getPath()).getCanonicalPath(), key);
+            }
+            for (File extension : extensions)
+                for (String name : new String[]{"stream-cache", "download-cache"}) {
+                    File[] files = new File(extension, name).listFiles();
+                    if (files == null) continue;
+                    for (File file : files) {
+                        if (!file.isFile() || file.lastModified() >= before) continue;
+                        String key = referenced.get(file.getCanonicalPath());
+                        if (key == null || cachedCompletely(key, file.length())) file.delete();
+                    }
+                }
+        } catch (Exception e) {
+            android.util.Log.w("CrimsonPlayback", "Could not clean extension files", e);
+        }
+    }
+
     private MediaItem mediaItem(Song s) {
+        StreamResolver.registerTrack(s.videoId, s.title, s.artist, s.duration);
+        String selectedQuality = isDownloaded(s) ? null : streamQuality(s.videoId);
+        Uri.Builder uri = Uri.parse(SCHEME + "://yt/" + s.videoId).buildUpon();
+        if (selectedQuality != null) uri.appendQueryParameter("quality", selectedQuality);
         return new MediaItem.Builder()
-                .setUri(Uri.parse(SCHEME + "://yt/" + s.videoId))
-                .setCustomCacheKey(cacheKey(s.videoId))
+                .setUri(uri.build())
+                .setCustomCacheKey(selectedQuality == null ? cacheKey(s.videoId) : cacheKey(s.videoId, "playback:" + selectedQuality))
                 .setMediaId(s.videoId)
                 .build();
     }
@@ -544,7 +671,7 @@ public final class Playback {
         }
         int next = upcomingIndex();
         if (next >= 0) play(next);
-        else if (radio && isOnline()) startRadio(currentSong());
+        else if (radio && currentSong() != null && currentSong().online()) startRadio(currentSong());
         else {
             seekTo(0);
             pause();
@@ -557,8 +684,10 @@ public final class Playback {
     }
 
     void pause() {
+        main.removeCallbacks(releaseHold);
+        holdUntil = 0;
         stopFades();
-        if (isOnline()) {
+        if (onExo()) {
             if (exo != null) exo.pause();
         } else if (local != null && localReady) {
             try {
@@ -574,7 +703,7 @@ public final class Playback {
             play(0);
             return;
         }
-        if (isOnline()) {
+        if (onExo()) {
             if (exo != null) {
                 if (exo.getPlaybackState() == Player.STATE_IDLE) exo.prepare();
                 exo.play();
@@ -591,7 +720,7 @@ public final class Playback {
     }
 
     public void seekTo(long ms) {
-        if (isOnline()) {
+        if (onExo()) {
             if (exo != null) exo.seekTo(ms);
         } else if (local != null && localReady) {
             try {
@@ -603,7 +732,8 @@ public final class Playback {
     }
 
     public boolean isPlaying() {
-        if (isOnline())
+        if (holding() && currentSong() != null) return true;
+        if (onExo())
             return exo != null && exo.getPlayWhenReady() && exo.getPlaybackState() != Player.STATE_ENDED && exo.getPlaybackState() != Player.STATE_IDLE;
         try {
             return local != null && localReady && local.isPlaying();
@@ -612,17 +742,21 @@ public final class Playback {
         }
     }
 
+    public boolean isBusy() {
+        return currentSong() != null && (isPlaying() || isLoading() || onExo() && exo != null && exo.getPlayWhenReady() && exo.getPlaybackState() == Player.STATE_READY);
+    }
+
     boolean isLoading() {
-        if (isOnline()) return exo != null && exo.getPlaybackState() == Player.STATE_BUFFERING;
+        if (onExo()) return exo != null && exo.getPlaybackState() == Player.STATE_BUFFERING;
         return currentSong() != null && !localReady && error == null;
     }
 
     boolean isReady() {
-        return isOnline() ? exo != null && exo.getPlaybackState() == Player.STATE_READY : localReady;
+        return onExo() ? exo != null && exo.getPlaybackState() == Player.STATE_READY : localReady;
     }
 
     public long position() {
-        if (isOnline()) return exo == null ? 0 : Math.max(0, exo.getCurrentPosition());
+        if (onExo()) return exo == null ? 0 : Math.max(0, exo.getCurrentPosition());
         try {
             return local != null && localReady ? local.getCurrentPosition() : 0;
         } catch (IllegalStateException e) {
@@ -632,7 +766,7 @@ public final class Playback {
 
     public long duration() {
         Song s = currentSong();
-        if (isOnline()) {
+        if (onExo()) {
             long d = exo == null ? C.TIME_UNSET : exo.getDuration();
             return d == C.TIME_UNSET || d <= 0 ? (s == null ? 0 : s.duration) : d;
         }
@@ -644,25 +778,212 @@ public final class Playback {
     }
 
     public long buffered() {
-        return isOnline() && exo != null ? exo.getBufferedPosition() : duration();
+        return onExo() && exo != null ? exo.getBufferedPosition() : duration();
     }
 
     public String sourceLabel() {
         Song s = currentSong();
         if (s == null) return "";
-        if (!s.online()) return "LOCAL AUDIO";
-        if (isDownloaded(s)) return "DOWNLOADED";
-        if (error != null) return "STREAMING  -  ERROR";
-        StreamResolver.Stream stream = StreamResolver.cached(s.videoId);
-        if (isLoading() && !isReady()) return "STREAMING  -  LOADING";
-        if (stream == null) return isReady() ? "STREAMING  -  CACHED" : "STREAMING  -  LOADING";
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)K").matcher(stream.getLabel());
+        if (!s.online()) return orElse(withFormat("", localFormat(s)), "LOCAL AUDIO");
+        Shown shown = shownFormat(s);
+        if (isDownloaded(s)) return shown == null ? "DOWNLOADED" : orElse(withFormat(downloadedQuality(s, shown), shown.format), "DOWNLOADED");
+        if (error != null) return "ERROR";
+        StreamResolver.Stream stream = StreamResolver.cached(s.videoId, streamQuality(s.videoId));
+        if (shown == null && isLoading()) return "LOADING";
+        if (stream == null) return shown != null || isReady() ? "CACHED" : "LOADING";
+        if (shown == null) return "LOADING";
+        java.util.regex.Matcher m = KBPS.matcher(stream.getLabel());
         int kbps = m.find() ? Integer.parseInt(m.group(1)) : 0;
         String tier = kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : kbps > 0 ? "LOW" : "HIGH";
-        return "STREAMING  -  " + tier + (kbps > 0 ? " " + kbps + "K" : "");
+        return withFormat((shown.codec != null ? shown.codec : shown.lossless ? "LOSSLESS" : tier) + (kbps > 0 ? " " + kbps + "K" : ""), shown.format);
+    }
+
+    private static final java.util.regex.Pattern KBPS = java.util.regex.Pattern.compile("(\\d+)K");
+    private volatile String outFormat;
+    private final java.util.Map<String, String> localFormats = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final class Shown {
+        final boolean lossless;
+        final String format;
+        final String codec;
+
+        Shown(boolean lossless, String format, String codec) {
+            this.lossless = lossless;
+            this.format = format;
+            this.codec = codec;
+        }
+    }
+
+    private static String surroundCodec(String mime) {
+        switch (mime) {
+            case androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC:
+            case androidx.media3.common.MimeTypes.AUDIO_AC4:
+                return "DOLBY ATMOS";
+            case androidx.media3.common.MimeTypes.AUDIO_E_AC3:
+                return "DOLBY DIGITAL PLUS";
+            case androidx.media3.common.MimeTypes.AUDIO_AC3:
+                return "DOLBY DIGITAL";
+            case androidx.media3.common.MimeTypes.AUDIO_TRUEHD:
+                return "DOLBY TRUEHD";
+            case androidx.media3.common.MimeTypes.AUDIO_DTS:
+            case androidx.media3.common.MimeTypes.AUDIO_DTS_HD:
+                return "DTS";
+            default:
+                return null;
+        }
+    }
+
+    private static String channelLabel(int channels) {
+        if (channels <= 0) return "";
+        if (channels == 1) return "MONO ";
+        if (channels == 2) return "STEREO ";
+        return channels == 6 ? "5.1CH " : channels == 8 ? "7.1CH " : channels + "CH ";
+    }
+
+    private final java.util.Map<String, Shown> shownFormats = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // The player reports no format while switching or buffering, so the last one seen for the track is kept.
+    private Shown shownFormat(Song s) {
+        androidx.media3.common.Format f = exo == null || !isReady() ? null : exo.getAudioFormat();
+        if (f == null || f.sampleMimeType == null) return shownFormats.get(s.videoId);
+        int bits = HiResAudio.sourceBits(f);
+        if (bits == 0) bits = encodingBits(f.pcmEncoding);
+        String format = bits > 0 && f.sampleRate > 0 ? formatLabel(bits, f.sampleRate) : outFormat;
+        String m = f.sampleMimeType;
+        String codec = surroundCodec(m);
+        // A lossy surround stream has no bit depth; the decoder's float output would read as "32BIT".
+        if (codec != null) format = (channelLabel(f.channelCount) + formatLabel(0, f.sampleRate)).trim();
+        Shown shown = new Shown(m.equals("audio/flac") || m.equals("audio/alac") || m.equals("audio/raw") || m.startsWith("audio/wav"), format, codec);
+        shownFormats.put(s.videoId, shown);
+        return shown;
+    }
+
+    private static String withFormat(String label, String format) {
+        if (format == null || format.isEmpty()) return label;
+        return label.isEmpty() ? format : label + "  -  " + format;
+    }
+
+    private static String orElse(String label, String fallback) {
+        return label.isEmpty() ? fallback : label;
+    }
+
+    private static String formatLabel(int bits, int sampleRate) {
+        String khz = sampleRate <= 0 ? "" : (sampleRate % 1000 == 0 ? String.valueOf(sampleRate / 1000) : String.valueOf(Math.round(sampleRate / 100f) / 10f)) + "KHZ";
+        return (bits > 0 ? bits + "BIT" + (khz.isEmpty() ? "" : " ") : "") + khz;
+    }
+
+    private static int encodingBits(int encoding) {
+        switch (encoding) {
+            case C.ENCODING_PCM_8BIT: return 8;
+            case C.ENCODING_PCM_16BIT: return 16;
+            case C.ENCODING_PCM_24BIT: return 24;
+            case C.ENCODING_PCM_32BIT:
+            case C.ENCODING_PCM_FLOAT: return 32;
+            default: return 0;
+        }
+    }
+
+    private String localFormat(Song s) {
+        if (s.uri == null) return null;
+        String key = s.uri.toString();
+        String f = localFormats.get(key);
+        if (f != null) return f;
+        localFormats.put(key, "");
+        worker.execute(() -> {
+            String probed = probeLocal(s.uri);
+            localFormats.put(key, probed);
+            if (!probed.isEmpty()) main.post(this::changed);
+        });
+        return null;
+    }
+
+    private String probeLocal(Uri uri) {
+        android.media.MediaExtractor ex = new android.media.MediaExtractor();
+        try {
+            ex.setDataSource(context, uri, null);
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                android.media.MediaFormat mf = ex.getTrackFormat(i);
+                String mime = mf.getString(android.media.MediaFormat.KEY_MIME);
+                if (mime == null || !mime.startsWith("audio/")) continue;
+                int rate = mf.containsKey(android.media.MediaFormat.KEY_SAMPLE_RATE) ? mf.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE) : 0;
+                int bits = 0;
+                if (mf.containsKey(android.media.MediaFormat.KEY_PCM_ENCODING)) bits = pcmBits(mf.getInteger(android.media.MediaFormat.KEY_PCM_ENCODING));
+                if (bits == 0 && mf.containsKey("bits-per-sample")) bits = mf.getInteger("bits-per-sample");
+                if (bits == 0 && mime.equals("audio/flac")) bits = flacBits(uri);
+                long durationUs = mf.containsKey(android.media.MediaFormat.KEY_DURATION) ? mf.getLong(android.media.MediaFormat.KEY_DURATION) : 0;
+                int kbps = fileKbps(uri, durationUs);
+                boolean lossless = mime.equals("audio/flac") || mime.equals("audio/raw") || mime.equals("audio/alac");
+                String tier = lossless ? "LOSSLESS" : kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : kbps > 0 ? "LOW" : "";
+                if (kbps > 0) tier += " " + kbps + "K";
+                return withFormat(tier, formatLabel(bits, rate));
+            }
+        } catch (Exception ignored) {
+        } finally {
+            ex.release();
+        }
+        return "";
+    }
+
+    private int fileKbps(Uri uri, long durationUs) {
+        if (durationUs <= 0) return 0;
+        try (android.os.ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            return file == null || file.getStatSize() <= 0 ? 0 : (int) (file.getStatSize() * 8000 / durationUs);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static int pcmBits(int encoding) {
+        switch (encoding) {
+            case android.media.AudioFormat.ENCODING_PCM_8BIT: return 8;
+            case android.media.AudioFormat.ENCODING_PCM_16BIT: return 16;
+            case android.media.AudioFormat.ENCODING_PCM_FLOAT: return 32;
+            default: return 0;
+        }
+    }
+
+    private int flacBits(Uri uri) {
+        try (java.io.InputStream in = context.getContentResolver().openInputStream(uri)) {
+            byte[] b = new byte[22];
+            int n = 0;
+            while (in != null && n < b.length) {
+                int r = in.read(b, n, b.length - n);
+                if (r < 0) break;
+                n += r;
+            }
+            if (n < 22 || b[0] != 'f' || b[1] != 'L' || b[2] != 'a' || b[3] != 'C') return 0;
+            return (((b[20] & 1) << 4) | ((b[21] & 0xff) >> 4)) + 1;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private final java.util.Map<String, Integer> downloadedKbps = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String downloadedQuality(Song s, Shown shown) {
+        String key = prefs.getString("dl_key_" + s.videoId, null);
+        Integer kbps = downloadedKbps.get(s.videoId);
+        if (kbps == null && key != null && downloads != null) {
+            long bytes = downloads.getCachedBytes(key, 0, C.LENGTH_UNSET);
+            long ms = exo != null && isReady() ? exo.getDuration() : C.TIME_UNSET;
+            if (bytes > 0 && ms > 0 && ms != C.TIME_UNSET) {
+                kbps = (int) (bytes * 8 / ms);
+                downloadedKbps.put(s.videoId, kbps);
+            }
+        }
+        if (kbps == null || kbps <= 0) return "";
+        return (shown.codec != null ? shown.codec : shown.lossless ? "LOSSLESS" : kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : "LOW") + " " + kbps + "K";
     }
 
     // ---- ExoPlayer ------------------------------------------------------------
+
+    private final androidx.media3.exoplayer.analytics.AnalyticsListener formatListener = new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+        @Override
+        public void onAudioTrackInitialized(EventTime t, androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig c) {
+            outFormat = formatLabel(encodingBits(c.encoding), c.sampleRate);
+            changed();
+        }
+    };
 
     private ExoPlayer exo() {
         if (exo != null) return exo;
@@ -675,6 +996,7 @@ public final class Playback {
         exo.setAudioAttributes(ATTRS, true);
         exo.setSkipSilenceEnabled(skipSilence());
         exo.addListener(exoListener);
+        exo.addAnalyticsListener(formatListener);
         return exo;
     }
 
@@ -684,10 +1006,13 @@ public final class Playback {
         cache = new SimpleCache(new File(context.getCacheDir(), "media"), new LeastRecentlyUsedCacheEvictor(cacheLimitBytes()), db);
         downloads = new SimpleCache(new File(context.getFilesDir(), "downloads"), new NoOpCacheEvictor(), db);
         OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(Http.getClient());
-        ResolvingDataSource.Factory resolving = new ResolvingDataSource.Factory(http, spec -> {
+        DataSource.Factory source = new DefaultDataSource.Factory(context, http);
+        sourceFactory = source;
+        ResolvingDataSource.Factory resolving = new ResolvingDataSource.Factory(source, spec -> {
             if (!SCHEME.equals(spec.uri.getScheme())) return spec;
             String id = spec.uri.getLastPathSegment();
-            StreamResolver.Stream stream = StreamResolver.resolve(id);
+            String quality = spec.uri.getQueryParameter("quality");
+            StreamResolver.Stream stream = quality == null ? StreamResolver.resolve(id) : StreamResolver.resolve(id, quality);
             return spec.buildUpon().setUri(Uri.parse(stream.url)).setHttpRequestHeaders(stream.headers).build();
         });
         DataSource.Factory pieces = () -> new ChunkedDataSource(resolving.createDataSource(), ChunkedDataSource.CHUNK_BYTES, spec -> true);
@@ -700,7 +1025,6 @@ public final class Playback {
                 .setUpstreamDataSourceFactory(cachedFactory)
                 .setCacheWriteDataSinkFactory(null)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
-        downloadFactory = new CacheDataSource.Factory().setCache(downloads).setUpstreamDataSourceFactory(pieces);
     }
 
     private ExoPlayer buildExo() {
@@ -710,7 +1034,7 @@ public final class Playback {
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .setBackBuffer(30_000, true)
                 .build();
-        return new ExoPlayer.Builder(context)
+        return new ExoPlayer.Builder(context, HiResAudio.renderers(context, () -> !skipSilence()))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(cachedFactory))
                 .setLoadControl(load)
                 .setHandleAudioBecomingNoisy(true)
@@ -741,6 +1065,11 @@ public final class Playback {
     }
 
     public void download(List<Song> songs) {
+        download(songs, null);
+    }
+
+    public void download(List<Song> songs, String qualityId) {
+        ExtensionManager.allowVerificationPrompt();
         int added = 0;
         for (Song s : songs) {
             if (!s.online() || isDownloaded(s)) continue;
@@ -750,7 +1079,7 @@ public final class Playback {
             }
             added++;
             warmOnline();
-            downloader.execute(() -> runDownload(s));
+            downloader.execute(() -> runDownload(s, qualityId));
         }
         if (added > 0) {
             batchTotal += added;
@@ -799,26 +1128,71 @@ public final class Playback {
         nm.notify(DOWNLOAD_NOTIFICATION, b.build());
     }
 
-    private void runDownload(Song s) {
+    private void reportDownload(Song s, int pct) {
+        Integer old = downloadPercent.get(s.videoId);
+        if (old != null && pct <= old) return;
+        downloadPercent.put(s.videoId, pct);
+        long now = SystemClock.uptimeMillis();
+        if (now - lastDownloadNotice > 700) {
+            lastDownloadNotice = now;
+            main.post(() -> {
+                if (downloadPercent.containsKey(s.videoId)) downloadNotice(s, pct, false);
+            });
+            changed();
+        }
+    }
+
+    private DataSource.Factory downloadUpstream(StreamResolver.Stream stream, boolean file) {
+        Uri target = Uri.parse(stream.url);
+        if (file) return () -> new ResolvingDataSource(sourceFactory.createDataSource(), new ResolvingDataSource.Resolver() {
+            private Uri requested;
+
+            @Override
+            public DataSpec resolveDataSpec(DataSpec spec) {
+                requested = spec.uri;
+                return spec.withUri(target);
+            }
+
+            @Override
+            public Uri resolveReportedUri(Uri uri) {
+                return requested;
+            }
+        });
+        return () -> new ChunkedDataSource(new ResolvingDataSource(sourceFactory.createDataSource(),
+                spec -> spec.buildUpon().setUri(target).setHttpRequestHeaders(stream.headers).build()), ChunkedDataSource.CHUNK_BYTES, spec -> true);
+    }
+
+    private static void deleteDownloadTemp(StreamResolver.Stream stream) {
+        if (stream == null) return;
+        Uri uri = Uri.parse(stream.url);
+        if (!"file".equals(uri.getScheme()) || uri.getPath() == null) return;
+        File file = new File(uri.getPath());
+        File parent = file.getParentFile();
+        if (parent != null && "download-cache".equals(parent.getName())) file.delete();
+    }
+
+    private void runDownload(Song s, String qualityId) {
         boolean ok = false;
+        StreamResolver.Stream stream = null;
         android.util.Log.d("CrimsonPlayback", "Download start " + s.videoId);
         try {
             ensureCache();
-            String key = "yt:" + s.videoId + (StreamResolver.needsAac(s.videoId) ? ":aac" : "");
+            StreamResolver.registerTrack(s.videoId, s.title, s.artist, s.duration);
+            String key = cacheKey(s.videoId, qualityId);
             downloadPercent.put(s.videoId, 0);
             main.post(() -> downloadNotice(s, 0, true));
             changed();
-            DataSpec spec = new DataSpec.Builder().setUri(Uri.parse(SCHEME + "://yt/" + s.videoId)).setKey(key).build();
-            new CacheWriter(downloadFactory.createDataSourceForDownloading(), spec, null, (length, done, fresh) -> {
+            stream = StreamResolver.resolveForDownload(s.videoId, qualityId, f -> reportDownload(s, (int) (f * 95)));
+            boolean file = "file".equals(Uri.parse(stream.url).getScheme());
+            if (file) downloads.removeResource(key);
+            Uri.Builder uri = Uri.parse(SCHEME + "://yt/" + s.videoId).buildUpon();
+            if (qualityId != null && !qualityId.isEmpty()) uri.appendQueryParameter("quality", qualityId);
+            DataSpec spec = new DataSpec.Builder().setUri(uri.build()).setKey(key).build();
+            CacheDataSource target = new CacheDataSource.Factory().setCache(downloads)
+                    .setUpstreamDataSourceFactory(downloadUpstream(stream, file)).createDataSourceForDownloading();
+            new CacheWriter(target, spec, null, (length, done, fresh) -> {
                 if (length <= 0) return;
-                int pct = (int) (done * 100 / length);
-                Integer old = downloadPercent.put(s.videoId, pct);
-                long now = SystemClock.uptimeMillis();
-                if ((old == null || old != pct) && now - lastDownloadNotice > 700) {
-                    lastDownloadNotice = now;
-                    main.post(() -> downloadNotice(s, pct, false));
-                    changed();
-                }
+                reportDownload(s, file ? 95 + (int) (done * 5 / length) : (int) (done * 100 / length));
             }).cache();
             prefs.edit().putString("dl_key_" + s.videoId, key).apply();
             store.addDownload(s);
@@ -827,6 +1201,8 @@ public final class Playback {
             android.util.Log.d("CrimsonPlayback", "Download done " + s.videoId);
         } catch (Exception e) {
             android.util.Log.w("CrimsonPlayback", "Download failed " + s.videoId, e);
+        } finally {
+            deleteDownloadTemp(stream);
         }
         synchronized (pendingDownloads) {
             pendingDownloads.remove(s.videoId);
@@ -838,14 +1214,88 @@ public final class Playback {
             else batchFailed++;
             downloadNotice(null, 0, true);
             if (!done)
-                android.widget.Toast.makeText(context, "Download failed: " + s.title, android.widget.Toast.LENGTH_SHORT).show();
+                android.widget.Toast.makeText(context, ExtensionManager.needsVerification()
+                        ? "Download failed: finish the verification in the browser, then try again"
+                        : "Download failed: " + s.title, android.widget.Toast.LENGTH_LONG).show();
         });
         changed();
     }
 
+    private final java.util.Map<String, DownloadProbe.Info> downloadInfos = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> probing = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** The downloaded file's format, read once in the background; onReady runs on the main thread when a read finishes. */
+    public DownloadProbe.Info downloadInfo(Song s, Runnable onReady) {
+        if (s == null || !isDownloaded(s)) return null;
+        DownloadProbe.Info info = downloadInfos.get(s.videoId);
+        if (info != null) return info;
+        String saved = prefs.getString("dl_info_" + s.videoId, null);
+        if (saved != null) {
+            info = DownloadProbe.Info.decode(saved);
+            if (info != null) downloadInfos.put(s.videoId, info);
+            return info;
+        }
+        if (probing.add(s.videoId)) worker.execute(() -> {
+            DownloadProbe.Info found = null;
+            try {
+                found = probeDownload(s);
+            } catch (Exception e) {
+                android.util.Log.w("CrimsonPlayback", "Could not read download " + s.videoId, e);
+            }
+            if (found != null) downloadInfos.put(s.videoId, found);
+            if (isDownloaded(s)) prefs.edit().putString("dl_info_" + s.videoId, found == null ? "?" : found.encode()).apply();
+            probing.remove(s.videoId);
+            if (onReady != null) main.post(onReady);
+        });
+        return null;
+    }
+
+    public boolean isProbingDownload(Song s) {
+        return s != null && probing.contains(s.videoId);
+    }
+
+    private DownloadProbe.Info probeDownload(Song s) throws java.io.IOException {
+        ensureCache();
+        String key = prefs.getString("dl_key_" + s.videoId, null);
+        java.util.NavigableSet<androidx.media3.datasource.cache.CacheSpan> spans = key == null ? null : downloads.getCachedSpans(key);
+        if (spans == null || spans.isEmpty()) return null;
+        long bytes = 0;
+        for (androidx.media3.datasource.cache.CacheSpan span : spans) bytes += span.length;
+        androidx.media3.datasource.cache.CacheSpan first = spans.first(), last = spans.last();
+        int window = 512 * 1024;
+        byte[] head = first.position == 0 && first.file != null ? readRange(first.file, 0, window) : new byte[0];
+        byte[] tail = last.file != null ? readRange(last.file, Math.max(0, last.length - window), window) : new byte[0];
+        long duration = s.duration;
+        if (duration <= 0 && spans.size() == 1 && first.file != null) {
+            android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+            try {
+                r.setDataSource(first.file.getAbsolutePath());
+                String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+                if (d != null) duration = Long.parseLong(d);
+            } catch (RuntimeException ignored) {
+            } finally {
+                r.release();
+            }
+        }
+        return DownloadProbe.probe(head, tail, bytes, duration);
+    }
+
+    private static byte[] readRange(File file, long offset, int max) throws java.io.IOException {
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(file, "r")) {
+            long length = f.length();
+            if (offset >= length) return new byte[0];
+            byte[] out = new byte[(int) Math.min(max, length - offset)];
+            f.seek(offset);
+            f.readFully(out);
+            return out;
+        }
+    }
+
     public void removeDownload(Song s) {
         String key = prefs.getString("dl_key_" + s.videoId, null);
-        prefs.edit().remove("dl_key_" + s.videoId).apply();
+        prefs.edit().remove("dl_key_" + s.videoId).remove("dl_info_" + s.videoId).apply();
+        downloadInfos.remove(s.videoId);
+        shownFormats.remove(s.videoId);
         store.removeDownload(s.videoId);
         OfflineExtras.delete(context, s.videoId);
         changed();
@@ -889,7 +1339,15 @@ public final class Playback {
     private void onOnlineError(PlaybackException e) {
         Song s = currentSong();
         Throwable cause = e.getCause();
-        if (s != null && s.online() && !StreamResolver.needsAac(s.videoId) && e.errorCode >= PlaybackException.ERROR_CODE_DECODER_INIT_FAILED && e.errorCode <= PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED) {
+        if (s != null && !s.online() && !viaMediaPlayer) {
+            android.util.Log.w("CrimsonPlayback", "ExoPlayer cannot play this file, using MediaPlayer", e);
+            viaMediaPlayer = true;
+            if (exo != null) exo.stop();
+            playLocal(s);
+            changed();
+            return;
+        }
+        if (s != null && s.online() && !s.videoId.startsWith("ext:") && !StreamResolver.needsAac(s.videoId) && e.errorCode >= PlaybackException.ERROR_CODE_DECODER_INIT_FAILED && e.errorCode <= PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED) {
             // The FiiO M11s Opus decoder rejects some streams: retry the track in AAC, and switch for good if it keeps happening.
             StreamResolver.useAac(s.videoId);
             java.util.Set<String> saved = new java.util.HashSet<>(prefs.getStringSet("aac_tracks", new java.util.HashSet<>()));
@@ -909,9 +1367,12 @@ public final class Playback {
         }
         boolean refused = cause instanceof HttpDataSource.InvalidResponseCodeException
                 && ((HttpDataSource.InvalidResponseCodeException) cause).responseCode / 100 == 4;
-        if (s != null && s.online() && retries < 2 && (refused || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) {
+        boolean resolverUnavailable = cause instanceof StreamResolver.UnplayableException;
+        boolean networkFailure = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+                || e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT;
+        if (s != null && s.online() && retries < 2 && (refused || resolverUnavailable || networkFailure)) {
             retries++;
-            if (refused) StreamResolver.invalidate(s.videoId);
+            StreamResolver.invalidate(s.videoId);
             long at = exo.getCurrentPosition();
             exo.prepare();
             exo.seekTo(at);
@@ -927,9 +1388,9 @@ public final class Playback {
 
     private void applyVolume() {
         Song s = currentSong();
-        if (s != null && s.online()) {
+        if (onExo()) {
             if (exo == null) return;
-            Double db = StreamResolver.loudnessDb(s.videoId);
+            Double db = s.online() ? StreamResolver.loudnessDb(s.videoId) : null;
             float volume = 1f;
             if (normalize() && db != null && db > 0) volume = (float) Math.pow(10, -db / 20);
             exo.setVolume(volume * fadeGain);
@@ -951,10 +1412,11 @@ public final class Playback {
         if (!next.online() || isDownloaded(next)) return;
         exo();
         final String id = next.videoId;
-        StreamResolver.prefetch(id);
+        MediaItem.LocalConfiguration item = mediaItem(next).localConfiguration;
+        StreamResolver.prefetch(id, streamQuality(id));
         worker.execute(() -> {
             try {
-                DataSpec spec = new DataSpec.Builder().setUri(Uri.parse(SCHEME + "://yt/" + id)).setKey(cacheKey(id)).setLength(PRECACHE_BYTES).build();
+                DataSpec spec = new DataSpec.Builder().setUri(item.uri).setKey(item.customCacheKey).setLength(PRECACHE_BYTES).build();
                 new CacheWriter(cachedFactory.createDataSourceForDownloading(), spec, null, null).cache();
             } catch (Exception ignored) {
             }

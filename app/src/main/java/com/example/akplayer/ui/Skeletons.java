@@ -41,7 +41,7 @@ public final class Skeletons {
 
     public View skeletonBrowse(String browseId) {
         LinearLayout col = ui.column();
-        if (browseId.startsWith("UC")) {
+        if (browseId.startsWith("UC") || com.example.akplayer.online.ExtensionManager.isExtensionArtistBrowseId(browseId)) {
             artistHero(col);
             seeAllHeader(col);
             listRows(col, 5);

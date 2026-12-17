@@ -225,8 +225,8 @@ public final class PlayerScreen extends Screen {
         Ui.marquee(name);
         name.setPadding(ui.dp(20), 0, ui.dp(20), 0);
         ui.add(root(), name, -1, 44);
-        TextView by = ui.text(artist == null ? "Unknown artist" : artist, 13, Palette.PLAYER_TEXT);
-        by.setTypeface(null, Typeface.BOLD);
+        TextView by = ui.text(artist == null ? "Unknown artist" : artist, 14, Palette.PLAYER_TEXT);
+        by.setLetterSpacing(.05f);
         by.setGravity(Gravity.CENTER);
         by.setSingleLine();
         by.setEllipsize(TextUtils.TruncateAt.END);

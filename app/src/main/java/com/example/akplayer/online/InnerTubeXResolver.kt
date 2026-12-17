@@ -59,6 +59,8 @@ object InnerTubeXResolver {
     private var poTokens: PoTokenGenerator? = null
     private var playerDir: File? = null
     private var warmup: Job? = null
+    @Volatile
+    private var warming = false
 
     fun init(context: Context) {
         val app = context.applicationContext
@@ -77,10 +79,12 @@ object InnerTubeXResolver {
             delay(delayMs)
             val start = SystemClock.elapsedRealtime()
             val quiet = launch { while (true) { setJsPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); delay(500) } }
+            warming = true
             runCatching {
                 bindSession()
                 extractor.prewarm()
             }.also {
+                warming = false
                 quiet.cancel()
                 setJsPriority(android.os.Process.THREAD_PRIORITY_DEFAULT)
             }.onFailure { if (it is CancellationException) throw it }
@@ -136,14 +140,17 @@ object InnerTubeXResolver {
             videoId: String,
             visitorData: String,
             cookie: String?
-        ): PoTokenResult? =
-            poTokens?.getWebClientPoToken(videoId, visitorData)?.let { token ->
+        ): PoTokenResult? {
+            // The token's WebView is built on the main thread; during warm-up, wait until the user stops scrolling.
+            while (warming && !UserActivity.quietFor(2_500)) delay(300)
+            return poTokens?.getWebClientPoToken(videoId, visitorData)?.let { token ->
                 PoTokenResult(
                     playerRequestToken = token.playerRequestPoToken,
                     streamingDataToken = token.streamingDataPoToken,
                     visitorData = visitorData,
                 )
             }
+        }
 
         override suspend fun close() {
             poTokens?.close()
@@ -226,6 +233,7 @@ object InnerTubeXResolver {
         requireM4a: Boolean = false,
     ): Extracted? {
         if (prefs == null) return null
+        warming = false
         bindSession()
         val stream = extractor.extract(
             videoId = videoId,
@@ -265,6 +273,7 @@ object InnerTubeXResolver {
         maxHeight: Int? = null,
     ): Extracted? {
         if (prefs == null) return null
+        warming = false
         bindSession()
         val stream = extractor.extract(
             videoId = videoId,

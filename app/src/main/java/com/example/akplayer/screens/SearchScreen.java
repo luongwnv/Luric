@@ -29,12 +29,17 @@ import java.util.function.Consumer;
 
 public final class SearchScreen extends Screen {
     private final String initial;
-    private final boolean local;
+    private final boolean local, downloads;
 
     public SearchScreen(ScreenHost host, String initial, boolean local) {
+        this(host, initial, local, false);
+    }
+
+    public SearchScreen(ScreenHost host, String initial, boolean local, boolean downloads) {
         super(host);
         this.initial = initial;
-        this.local = local;
+        this.local = local || downloads;
+        this.downloads = downloads;
     }
 
     @Override
@@ -56,7 +61,7 @@ public final class SearchScreen extends Screen {
         input.setTextColor(Palette.WHITE);
         input.setHintTextColor(Palette.MUTED);
         input.setTextSize(16);
-        input.setHint(local ? "Search your music" : "Songs, artists, albums");
+        input.setHint(downloads ? "Search your downloads" : local ? "Search your music" : "Songs, artists, albums");
         input.setBackground(null);
         input.setPadding(ui.dp(4), 0, ui.dp(4), 0);
         input.setGravity(Gravity.CENTER_VERTICAL);
@@ -103,7 +108,7 @@ public final class SearchScreen extends Screen {
                         }, null));
                     ArrayList<Song> found = new ArrayList<>();
                     String lower = q.toLowerCase(Locale.ROOT);
-                    for (Song s : host.library.songs())
+                    for (Song s : downloads ? pb.store.downloads() : host.library.songs())
                         if (lower.isEmpty() || (s.title + " " + s.artist + " " + s.album).toLowerCase(Locale.ROOT).contains(lower))
                             found.add(s);
                     for (int i = 0; i < found.size(); i++) {
@@ -115,7 +120,7 @@ public final class SearchScreen extends Screen {
                         }, () -> host.songOptions.show(s));
                     }
                     if (found.isEmpty() && !q.isEmpty())
-                        rows.view(ui.message("No local songs match.", null, null));
+                        rows.view(ui.message(downloads ? "No downloads match." : "No local songs match.", null, null));
                 } else if (q.isEmpty()) {
                     List<String> recent = recentSearches();
                     if (!recent.isEmpty()) rows.header("Recent searches");

@@ -4,7 +4,11 @@ import android.widget.LinearLayout;
 
 import com.example.akplayer.app.HostComponent;
 import com.example.akplayer.app.ScreenHost;
+import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.playback.Song;
+
+import java.util.List;
+import java.util.function.Consumer;
 
 public final class SongOptions extends HostComponent {
     public SongOptions(ScreenHost host) {
@@ -36,6 +40,38 @@ public final class SongOptions extends HostComponent {
             host.drawers.item(drawer, "Go to album", () -> nav.openBrowse(s.albumBrowseId, null, s.album));
         if (s.online() && s.artistId != null)
             host.drawers.item(drawer, "Go to artist", () -> nav.openBrowse(s.artistId, null, s.artist));
+        if (pb.isDownloaded(s)) fileInfo(drawer, s);
+    }
+
+    private void fileInfo(LinearLayout drawer, Song s) {
+        ui.divider(drawer);
+        android.widget.TextView title = ui.text("FILE INFO", 12, com.example.akplayer.ui.Palette.MUTED);
+        title.setLetterSpacing(.12f);
+        title.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(6));
+        drawer.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout info = new LinearLayout(ui.context());
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(0, 0, 0, ui.dp(14));
+        drawer.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        infoRow(info, "Reading file...", "");
+        Runnable fill = new Runnable() {
+            public void run() {
+                com.example.akplayer.playback.DownloadProbe.Info i = pb.downloadInfo(s, this);
+                if (i == null && pb.isProbingDownload(s)) return;
+                info.removeAllViews();
+                if (i == null) infoRow(info, "Unknown file format", "");
+                else for (String[] row : i.details()) infoRow(info, row[0], row[1]);
+            }
+        };
+        fill.run();
+    }
+
+    private void infoRow(LinearLayout parent, String label, String value) {
+        LinearLayout row = ui.row();
+        row.setPadding(ui.dp(24), ui.dp(5), ui.dp(24), ui.dp(5));
+        row.addView(ui.text(label, 14, com.example.akplayer.ui.Palette.MUTED), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(ui.text(value, 14, com.example.akplayer.ui.Palette.WHITE), new LinearLayout.LayoutParams(-2, -2));
+        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
     public void downloadItem(LinearLayout drawer, Song s) {
@@ -49,8 +85,85 @@ public final class SongOptions extends HostComponent {
             host.drawers.item(drawer, "Downloading" + (pb.downloadProgress(s) == null ? "" : "  -  " + pb.downloadProgress(s) + "%"), () -> {
             });
         else host.drawers.item(drawer, "Download", () -> {
-                pb.download(java.util.Collections.singletonList(s));
-                host.toast("Downloading " + s.title);
+                showDownloadQualities(s);
             });
     }
+
+    public void showDownloadQualities(Song song) {
+        LinearLayout page = host.drawers.page("Download quality", () -> show(song));
+        qualityChoices(page, song, "Choose a quality", ExtensionManager.downloadQualities(song.videoId), null, id -> {
+            pb.download(java.util.Collections.singletonList(song), id);
+            host.toast("Downloading " + song.title);
+        });
+    }
+
+    public void downloadAll(List<Song> songs, String name, Runnable started) {
+        java.util.ArrayList<Song> extension = new java.util.ArrayList<>(), other = new java.util.ArrayList<>();
+        for (Song s : songs)
+            if (s.online() && !pb.isDownloaded(s)) (s.videoId.startsWith("ext:") ? extension : other).add(s);
+        Consumer<String> start = id -> {
+            pb.download(other);
+            pb.download(extension, id);
+            host.toast("Downloading " + name);
+            if (started != null) started.run();
+        };
+        if (extension.isEmpty()) {
+            start.accept(null);
+            return;
+        }
+        LinearLayout page = host.drawers.open("Download quality");
+        fillQualities(page, "Choose a quality", songs.size() == 1 ? "1 song" : songs.size() + " songs",
+                ExtensionManager.downloadQualities(extension.get(0).videoId), null, null, start);
+    }
+
+    public void showPlaybackQualities(Song song, Consumer<String> onSelected) {
+        LinearLayout page = host.drawers.open("Playback quality");
+        qualityChoices(page, song, "Choose a quality for playback", ExtensionManager.playbackQualities(song.videoId), pb.streamQuality(song.videoId), onSelected);
+    }
+
+    private void qualityChoices(LinearLayout page, Song song, String heading, List<ExtensionManager.DownloadQuality> options, String selected, Consumer<String> onSelected) {
+        if (song.videoId == null || !song.videoId.startsWith("ext:")) {
+            fillQualities(page, heading, "", options, selected, null, onSelected);
+            return;
+        }
+        showQualityLoading(page);
+        host.drawers.cancelTimeout();
+        boolean[] settled = {false};
+        Consumer<ExtensionManager.TrackQualities> settle = info -> {
+            if (settled[0]) return;
+            settled[0] = true;
+            if (!page.isAttachedToWindow()) return;
+            fillQualities(page, heading, info == null ? "" : "This track: " + info.getLabel(), options, selected, info, onSelected);
+            host.drawers.resetTimeout();
+        };
+        host.handler.postDelayed(() -> settle.accept(null), 12_000);
+        host.async(host.search, () -> ExtensionManager.trackQualities(song.videoId), settle::accept, e -> settle.accept(null));
+    }
+
+    private void showQualityLoading(LinearLayout page) {
+        page.removeAllViews();
+        android.widget.ProgressBar spinner = new android.widget.ProgressBar(activity);
+        spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(com.example.akplayer.ui.Palette.PLAYER_TEXT));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(ui.dp(32), ui.dp(32));
+        size.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        size.topMargin = ui.dp(48);
+        page.addView(spinner, size);
+        android.widget.TextView label = ui.text("Checking available quality...", 13, com.example.akplayer.ui.Palette.MUTED);
+        label.setGravity(android.view.Gravity.CENTER);
+        ui.add(page, label, -1, 56);
+    }
+
+    private void fillQualities(LinearLayout page, String heading, String status, List<ExtensionManager.DownloadQuality> options, String selected, ExtensionManager.TrackQualities info, Consumer<String> onSelected) {
+        page.removeAllViews();
+        host.drawers.choice(page, heading, status, null);
+        for (ExtensionManager.DownloadQuality quality : options) {
+            String id = quality.getId();
+            boolean available = info == null || !KNOWN_QUALITIES.contains(id) || info.getAvailable().contains(id);
+            host.drawers.choice(page, quality.getLabel(), available ? quality.getDescription() : "Not available for this track",
+                    available && id.equals(selected), available ? () -> onSelected.accept(id) : null);
+            if (!available) page.getChildAt(page.getChildCount() - 2).setAlpha(.38f);
+        }
+    }
+
+    private static final List<String> KNOWN_QUALITIES = java.util.Arrays.asList("DOLBY_ATMOS", "HI_RES_LOSSLESS", "LOSSLESS", "HIGH", "LOW");
 }

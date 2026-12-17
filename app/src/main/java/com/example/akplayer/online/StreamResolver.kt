@@ -40,6 +40,10 @@ object StreamResolver {
 
     class UnplayableException(reason: String) : IOException(reason)
 
+    fun interface ProgressListener {
+        fun onProgress(fraction: Float)
+    }
+
     private val CLIENTS = listOf(
         PlayerClient.ANDROID_VR,
         PlayerClient.ANDROID_MUSIC,
@@ -77,6 +81,7 @@ object StreamResolver {
     private val recent = ConcurrentHashMap<String, Pair<Stream, Long>>()
     private val inFlight = ConcurrentHashMap<String, Deferred<Stream>>()
     private val unplayable = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val trackMetadata = ConcurrentHashMap<String, TrackMetadata>()
     private val standDown = ConcurrentHashMap<String, Long>()
     @Volatile
     private var preferred: PlayerClient? = null
@@ -87,11 +92,19 @@ object StreamResolver {
     @Volatile
     private var initialized = false
 
+    private data class TrackMetadata(val title: String, val artist: String, val durationMs: Long)
+
     @JvmStatic
     fun init(context: Context) {
         if (initialized) return
         initialized = true
+        ExtensionManager.init(context)
         InnerTubeXResolver.init(context)
+    }
+
+    @JvmStatic
+    fun registerTrack(videoId: String, title: String?, artist: String?, durationMs: Long) {
+        trackMetadata[videoId] = TrackMetadata(title.orEmpty(), artist.orEmpty(), durationMs)
     }
 
     @JvmStatic
@@ -110,59 +123,151 @@ object StreamResolver {
         }
     }
 
+    /** Resolves a one-off download at the provider quality selected by the user. */
     @JvmStatic
-    fun cached(videoId: String): Stream? =
-        recent[videoId]?.takeIf { SystemClock.elapsedRealtime() - it.second < URL_TTL_MS }?.first
-
-    @JvmStatic
-    fun prefetch(videoId: String) {
-        if (cached(videoId) != null || inFlight.containsKey(videoId)) return
-        scope.launch { runCatching { coalesced(videoId).await() } }
+    @Throws(IOException::class)
+    fun resolve(videoId: String, qualityId: String?): Stream {
+        if (qualityId.isNullOrBlank()) return resolve(videoId)
+        cached(videoId, qualityId)?.let { return it }
+        return try {
+            runBlocking { coalesced(videoId, qualityId).await() }
+        } catch (e: CancellationException) {
+            throw IOException("Resolve cancelled", e)
+        }
     }
 
     @JvmStatic
-    fun forgetAll() = recent.clear()
+    @Throws(IOException::class)
+    fun resolveForDownload(videoId: String, qualityId: String?, listener: ProgressListener): Stream {
+        val quality = qualityId?.takeIf { it.isNotBlank() }
+        if (quality == null) {
+            cached(videoId)?.let { return it }
+            unplayable[videoId]?.let { (reason, at) ->
+                if (SystemClock.elapsedRealtime() - at < UNPLAYABLE_TTL_MS) throw UnplayableException(reason)
+            }
+        }
+        return try {
+            runBlocking {
+                resolveUncached(videoId, quality?.let(::kbpsFor) ?: maxKbps, quality) { listener.onProgress(it) }
+            }
+        } catch (e: CancellationException) {
+            throw IOException("Resolve cancelled", e)
+        }
+    }
+
+    private fun kbpsFor(qualityId: String): Int = when (qualityId.uppercase()) {
+        "LOW" -> 64
+        "NORMAL", "MEDIUM" -> 128
+        "HIGH", "LOSSLESS", "HI_RES_LOSSLESS", "DOLBY_ATMOS" -> 999
+        else -> maxKbps
+    }
+
+    private fun keyFor(videoId: String, qualityId: String?) =
+        if (qualityId.isNullOrBlank()) videoId else "$videoId|$qualityId"
+
+    @JvmStatic
+    @JvmOverloads
+    fun cached(videoId: String, qualityId: String? = null): Stream? =
+        recent[keyFor(videoId, qualityId)]?.takeIf { SystemClock.elapsedRealtime() - it.second < URL_TTL_MS }?.first
+
+    @JvmStatic
+    @JvmOverloads
+    fun prefetch(videoId: String, qualityId: String? = null) {
+        if (cached(videoId, qualityId) != null || inFlight.containsKey(keyFor(videoId, qualityId))) return
+        scope.launch { runCatching { coalesced(videoId, qualityId).await() } }
+    }
+
+    @JvmStatic
+    fun forgetAll() {
+        recent.clear()
+        unplayable.clear()
+    }
 
     @JvmStatic
     fun invalidate(videoId: String) {
         recent.remove(videoId)?.first?.let { InnerTubeXResolver.onRefused(it.url) }
+        recent.keys.removeAll { it.startsWith("$videoId|") }
+        unplayable.remove(videoId)
     }
 
     @JvmStatic
     fun loudnessDb(videoId: String): Double? = recent[videoId]?.first?.loudnessDb
 
-    private fun coalesced(videoId: String): Deferred<Stream> {
-        inFlight[videoId]?.let { return it }
-        val walk = scope.async(start = CoroutineStart.LAZY) { resolveUncached(videoId) }
-        val running = inFlight.putIfAbsent(videoId, walk)
+    private fun coalesced(videoId: String, qualityId: String? = null): Deferred<Stream> {
+        val key = keyFor(videoId, qualityId)
+        inFlight[key]?.let { return it }
+        val quality = qualityId?.takeIf { it.isNotBlank() }
+        val walk = scope.async(start = CoroutineStart.LAZY) { resolveUncached(videoId, quality?.let(::kbpsFor), quality) }
+        val running = inFlight.putIfAbsent(key, walk)
         if (running != null) {
             walk.cancel(); return running
         }
-        walk.invokeOnCompletion { inFlight.remove(videoId, walk) }
+        walk.invokeOnCompletion { inFlight.remove(key, walk) }
         walk.start()
         return walk
     }
 
-    private suspend fun resolveUncached(videoId: String): Stream {
+    private suspend fun resolveUncached(
+        videoId: String,
+        requestedKbps: Int? = null,
+        qualityId: String? = null,
+        onProgress: ((Float) -> Unit)? = null,
+    ): Stream {
         val start = SystemClock.elapsedRealtime()
+        val effectiveMaxKbps = requestedKbps ?: maxKbps
         if (ownLeads && start - switchedAt > ENGINE_RETRY_MS) ownLeads = false
-        val itx: suspend () -> Stream? = { innerTubeX(videoId) }
-        val own: suspend () -> Stream? = { walk(videoId) }
+        val metadata = trackMetadata[videoId]
+        val extension: () -> Stream? = {
+            try {
+                ExtensionManager.resolveStream(
+                    videoId,
+                    metadata?.title,
+                    metadata?.artist,
+                    metadata?.durationMs ?: 0L,
+                    effectiveMaxKbps,
+                    qualityId,
+                    onProgress
+                )
+            } catch (e: Exception) {
+                TrackLog.w(TAG, "Extension providers failed for $videoId: ${e.message}")
+                null
+            }
+        }
+        val itx: suspend () -> Stream? = { innerTubeX(videoId, effectiveMaxKbps) }
+        val own: suspend () -> Stream? = { walk(videoId, effectiveMaxKbps) }
         val first = if (ownLeads) own else itx
         val second = if (ownLeads) itx else own
         val stream = try {
-            first()?.also { onEngineWorked(first === own) }
-                ?: second()?.also { onEngineWorked(second === own) }
-                ?: throw IOException("No stream could be opened for this track")
+            if (videoId.startsWith("ext:")) {
+                extension() ?: throw IOException("No installed extension could resolve this track")
+            } else {
+                var unavailableReason: String? = null
+                val builtIn = try {
+                    first()?.also { onEngineWorked(first === own) }
+                        ?: second()?.also { onEngineWorked(second === own) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: YouTube.UnplayableException) {
+                    if (e.isPermanent) unavailableReason = e.reason
+                    null
+                }
+                builtIn ?: extension() ?: run {
+                    val reason = unavailableReason
+                    if (reason != null) {
+                        unplayable[videoId] = reason to SystemClock.elapsedRealtime()
+                        throw UnplayableException(reason)
+                    }
+                    throw IOException("No stream could be opened for this track")
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: YouTube.UnplayableException) {
-            if (e.isPermanent) unplayable[videoId] = e.reason to SystemClock.elapsedRealtime()
             throw UnplayableException(e.reason)
         } catch (e: LinkageError) {
             throw IOException("Stream resolution cannot run on this device: $e", e)
         }
-        recent[videoId] = stream to SystemClock.elapsedRealtime()
+        if (onProgress == null) recent[keyFor(videoId, qualityId)] = stream to SystemClock.elapsedRealtime()
         TrackLog.d(
             TAG,
             "resolved $videoId via ${stream.engine} ${stream.label} in ${SystemClock.elapsedRealtime() - start}ms"
@@ -175,14 +280,14 @@ object StreamResolver {
         ownLeads = own
     }
 
-    private suspend fun innerTubeX(videoId: String): Stream? {
+    private suspend fun innerTubeX(videoId: String, targetKbps: Int): Stream? {
         val skip = mutableSetOf<String>()
         repeat(3) {
             val found = try {
                 withTimeoutOrNull(INNERTUBEX_TIMEOUT_MS) {
                     InnerTubeXResolver.extract(
                         videoId,
-                        maxKbps,
+                        targetKbps,
                         skip,
                         needsAac(videoId)
                     )
@@ -221,7 +326,7 @@ object StreamResolver {
         return listOf(first) + CLIENTS.filterNot { it == first }
     }
 
-    private fun walk(videoId: String): Stream? {
+    private fun walk(videoId: String, targetKbps: Int): Stream? {
         YouTube.ensureVisitorData()
         var freshVisitor = false
         for (client in clientOrder()) {
@@ -241,7 +346,7 @@ object StreamResolver {
                 val loudness = (response["playerConfig"] as? JsonObject)?.let {
                     (it["audioConfig"] as? JsonObject)?.str("loudnessDb")?.toDoubleOrNull()
                 }
-                for (format in rank(response, needsAac(videoId))) {
+                for (format in rank(response, needsAac(videoId), targetKbps)) {
                     val headers = client.mediaHeaders()
                     when (probe(format.url, headers)) {
                         Probe.OK -> {
@@ -275,7 +380,7 @@ object StreamResolver {
         return null
     }
 
-    private fun rank(response: JsonObject, aac: Boolean): List<Format> {
+    private fun rank(response: JsonObject, aac: Boolean, targetKbps: Int): List<Format> {
         val formats =
             ((response["streamingData"] as? JsonObject)?.get("adaptiveFormats") as? JsonArray).orEmpty()
                 .mapNotNull { it as? JsonObject }
@@ -290,7 +395,7 @@ object StreamResolver {
                     )
                 }
         val usable = if (aac) formats.filter { it.mimeType.contains("mp4a") } else formats
-        val (within, over) = usable.partition { it.kbps <= maxKbps }
+        val (within, over) = usable.partition { it.kbps <= targetKbps }
         return within.sortedByDescending { it.score } + over.sortedBy { it.kbps }
     }
 

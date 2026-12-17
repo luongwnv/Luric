@@ -16,6 +16,7 @@ import java.util.List;
 public final class OnlineStore {
     private static final int HISTORY_LIMIT = 60;
     private final SharedPreferences prefs;
+    private final java.util.Map<String, List<Song>> parsed = new java.util.HashMap<>();
 
     OnlineStore(Context context) {
         prefs = context.getSharedPreferences("online_store", Context.MODE_PRIVATE);
@@ -159,7 +160,9 @@ public final class OnlineStore {
         prefs.edit().putString("playlists", array.toString()).apply();
     }
 
-    private List<Song> read(String key) {
+    private synchronized List<Song> read(String key) {
+        List<Song> cached = parsed.get(key);
+        if (cached != null) return new ArrayList<>(cached);
         ArrayList<Song> out = new ArrayList<>();
         try {
             JSONArray array = new JSONArray(prefs.getString(key, "[]"));
@@ -169,10 +172,12 @@ public final class OnlineStore {
             }
         } catch (JSONException ignored) {
         }
+        parsed.put(key, new ArrayList<>(out));
         return out;
     }
 
-    private void write(String key, List<Song> list) {
+    private synchronized void write(String key, List<Song> list) {
+        parsed.put(key, new ArrayList<>(list));
         JSONArray array = new JSONArray();
         for (Song s : list) array.put(s.toJson());
         prefs.edit().putString(key, array.toString()).apply();

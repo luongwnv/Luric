@@ -8,7 +8,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * One playable track: a local file (uri) or a YouTube Music song (videoId).
+ * One playable track: a local file (uri) or an online provider track (videoId).
  */
 public final class Song {
     public long id, albumId, duration;
@@ -21,7 +21,7 @@ public final class Song {
     }
 
     public String key() {
-        return online() ? "yt:" + videoId : String.valueOf(id);
+        return online() ? (videoId.startsWith("ext:") ? videoId : "yt:" + videoId) : String.valueOf(id);
     }
 
     public static Song from(OnlineItem item) {

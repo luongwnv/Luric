@@ -37,6 +37,7 @@ public class PlaybackService extends Service implements Playback.Listener {
     private boolean foreground;
     private String artKey;
     private Bitmap art;
+    private String published;
     private final BroadcastReceiver noisy = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -113,6 +114,7 @@ public class PlaybackService extends Service implements Playback.Listener {
     public void onPlaybackChanged() {
         Song s = playback.currentSong();
         if (s == null) {
+            published = null;
             stopForegroundCompat(true);
             return;
         }
@@ -136,6 +138,9 @@ public class PlaybackService extends Service implements Playback.Listener {
     }
 
     private void publish(Song s, boolean playing) {
+        String sig = s.key() + "|" + playing + "|" + playback.duration() + "|" + System.identityHashCode(art);
+        if (sig.equals(published)) return;
+        published = sig;
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, s.title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, s.artist)

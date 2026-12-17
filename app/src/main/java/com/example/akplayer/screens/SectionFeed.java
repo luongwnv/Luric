@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class SectionFeed extends HostComponent {
+    boolean showSource;
+
     SectionFeed(ScreenHost host) {
         super(host);
     }
@@ -71,6 +73,10 @@ final class SectionFeed extends HostComponent {
                 OnlineItem item = section.items.get(i);
                 Runnable more = item.isPlayable() ? songMenu(Song.from(item)) : null;
                 String sub = trimSub(item.subtitle.isEmpty() ? typeLabel(item) : item.subtitle, omit, item.isPlayable() ? item.title : null);
+                if (showSource) {
+                    String source = com.example.akplayer.online.ExtensionManager.sourceName(item);
+                    sub = sub == null || sub.isEmpty() ? source : source + "  -  " + sub;
+                }
                 rows.item(item.title, sub, null, item.thumbnail, clicks[i], more);
             }
         }

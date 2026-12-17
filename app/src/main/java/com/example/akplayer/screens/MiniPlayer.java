@@ -27,6 +27,7 @@ public final class MiniPlayer extends HostComponent {
     private View miniBar;
     private ImageView miniArt;
     private String miniKey;
+    private android.widget.ProgressBar miniProgress;
 
     public MiniPlayer(ScreenHost host) {
         super(host);
@@ -39,6 +40,26 @@ public final class MiniPlayer extends HostComponent {
         miniBar = null;
         miniArt = null;
         miniKey = null;
+        miniProgress = null;
+    }
+
+    private void updateProgress() {
+        if (miniProgress == null) return;
+        long position = 0, length = 0;
+        if (miniController != null) {
+            PlaybackState state = miniController.getPlaybackState();
+            MediaMetadata m = miniController.getMetadata();
+            length = m == null ? 0 : m.getLong(MediaMetadata.METADATA_KEY_DURATION);
+            if (state != null) {
+                position = state.getPosition();
+                if (state.getState() == PlaybackState.STATE_PLAYING)
+                    position += (long) ((android.os.SystemClock.elapsedRealtime() - state.getLastPositionUpdateTime()) * state.getPlaybackSpeed());
+            }
+        } else if (pb.currentSong() != null) {
+            position = pb.position();
+            length = pb.duration();
+        }
+        miniProgress.setProgress(length <= 0 ? 0 : (int) (Math.max(0, Math.min(position, length)) * 1000 / length));
     }
 
     public boolean hasBar() {
@@ -56,9 +77,11 @@ public final class MiniPlayer extends HostComponent {
             images.load(miniArt, s, ui.dp(40));
         }
         if (miniToggle != null) miniToggle.setIcon(pb.isPlaying() ? "pause" : "play");
+        updateProgress();
     }
 
     public void tick() {
+        updateProgress();
         if (miniController != null && miniTitle != null && miniToggle != null) {
             Ui.setIfChanged(miniTitle, externalTitle());
             PlaybackState miniState = miniController.getPlaybackState();
@@ -92,6 +115,11 @@ public final class MiniPlayer extends HostComponent {
         if (external && miniController == null) return;
         Song s = pb.currentSong();
         if (!external && s == null) return;
+        miniProgress = new android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        miniProgress.setMax(1000);
+        miniProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Palette.PLAYER_TEXT));
+        miniProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff3a3d40));
+        miniProgress.setMinimumHeight(0);
         ui.divider(nav.root());
         LinearLayout bar = ui.row();
         bar.setBackgroundColor(0xff24272a);
@@ -146,8 +174,10 @@ public final class MiniPlayer extends HostComponent {
             else nav.openPlayer();
         });
         ui.add(nav.root(), bar, -1, 58);
+        nav.root().addView(miniProgress, new LinearLayout.LayoutParams(-1, ui.dp(2)));
         miniBar = bar;
         if (!external) miniController = null;
+        updateProgress();
     }
 
     private String externalTitle() {

@@ -5,6 +5,9 @@ import android.graphics.Color;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AbsListView;
+import android.widget.ListView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -35,6 +38,12 @@ public final class Navigator {
     private final Playback pb;
     private final ArrayDeque<Screen> backStack = new ArrayDeque<>();
     private Screen currentScreen;
+    private String shownKey;
+    private final java.util.Map<String, int[]> scrollPositions = new java.util.LinkedHashMap<String, int[]>() {
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, int[]> e) {
+            return size() > 60;
+        }
+    };
     private LinearLayout root, navigation;
     private FrameLayout screen;
     private int screenToken, navInset;
@@ -88,7 +97,10 @@ public final class Navigator {
         host.hero.clear();
         host.spinner.capture();
         host.drawers.reset();
+        saveScroll();
         screenToken++;
+        shownKey = scrollKey(currentScreen);
+        restoreScroll(shownKey, screenToken);
         homeScreen = false;
         host.mini.reset();
         player.resetViews();
@@ -158,6 +170,49 @@ public final class Navigator {
         currentScreen = screen;
     }
 
+    private String scrollKey(Screen s) {
+        if (s == null) return null;
+        return System.identityHashCode(s) + (s instanceof LibraryScreen ? "|" + ((LibraryScreen) s).category() : "");
+    }
+
+    private static AbsListView mainList(View v) {
+        if (v instanceof AbsListView) return (AbsListView) v;
+        if (!(v instanceof ViewGroup)) return null;
+        AbsListView best = null;
+        ViewGroup g = (ViewGroup) v;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            AbsListView l = mainList(g.getChildAt(i));
+            if (l != null && (best == null || l.getHeight() > best.getHeight())) best = l;
+        }
+        return best;
+    }
+
+    private void saveScroll() {
+        AbsListView list = root == null || shownKey == null ? null : mainList(root);
+        if (list == null || list.getChildCount() == 0) return;
+        scrollPositions.put(shownKey, new int[]{list.getFirstVisiblePosition(), list.getChildAt(0).getTop() - list.getPaddingTop()});
+    }
+
+    private void restoreScroll(String key, int token) {
+        int[] pos = key == null ? null : scrollPositions.get(key);
+        if (pos == null || pos[0] == 0 && pos[1] >= 0) return;
+        host.handler.post(new Runnable() {
+            int tries;
+
+            public void run() {
+                if (token != screenToken) return;
+                AbsListView list = mainList(root);
+                if (list != null && list.getFirstVisiblePosition() > 0) return;
+                if (list != null && list.getAdapter() != null && list.getAdapter().getCount() > pos[0]) {
+                    if (list instanceof ListView) ((ListView) list).setSelectionFromTop(pos[0], pos[1]);
+                    else list.setSelection(pos[0]);
+                    return;
+                }
+                if (++tries < 40) host.handler.postDelayed(this, 75);
+            }
+        });
+    }
+
     public void navigate(Screen next) {
         if (currentScreen != null) backStack.push(currentScreen);
         next.show();
@@ -170,6 +225,13 @@ public final class Navigator {
     public void back() {
         if (host.drawers.isOpen()) {
             host.drawers.close();
+            return;
+        }
+        if (currentScreen instanceof SearchScreen || currentScreen instanceof SearchResultsScreen) {
+            while (!backStack.isEmpty() && (backStack.peek() instanceof SearchScreen || backStack.peek() instanceof SearchResultsScreen))
+                backStack.pop();
+            if (backStack.isEmpty()) showLibrary();
+            else backStack.pop().show();
             return;
         }
         if (!backStack.isEmpty()) {
@@ -236,6 +298,10 @@ public final class Navigator {
         navigate(new SearchScreen(host, initial, local));
     }
 
+    public void openDownloadSearch() {
+        navigate(new SearchScreen(host, "", true, true));
+    }
+
     public void openOnlineSearch(String initial) {
         host.drawers.close(() -> openSearch(initial, false));
     }
@@ -254,13 +320,33 @@ public final class Navigator {
     }
 
     public void tapSong(List<Song> list, int index) {
-        if (index >= 0 && index < list.size() && isCurrent(list.get(index)))
+        if (index < 0 || index >= list.size()) return;
+        Song selected = list.get(index);
+        if (isCurrent(selected)) {
             openPlayer();
-        else playList(list, index);
+            return;
+        }
+        if (!selected.online()) {
+            playList(list, index);
+            return;
+        }
+        if (!pb.isDownloaded(selected) && !com.example.akplayer.online.ExtensionManager.canPlayDirectly(selected.videoId)) {
+            if (pb.isDownloading(selected)) host.toast("Downloading " + selected.title);
+            else host.songOptions.showDownloadQualities(selected);
+            return;
+        }
+        if (!pb.isDownloaded(selected) && !com.example.akplayer.online.ExtensionManager.playbackQualities(selected.videoId).isEmpty()) {
+            host.songOptions.showPlaybackQualities(selected, quality -> {
+                pb.setStreamQuality(selected.videoId, quality);
+                playList(list, index);
+            });
+            return;
+        }
+        playList(list, index);
     }
 
     public void playList(List<Song> list, int index) {
-        boolean busy = pb.isPlaying();
+        boolean busy = pb.isBusy();
         pb.playList(new ArrayList<>(list), index);
         if (!busy) openPlayer();
     }

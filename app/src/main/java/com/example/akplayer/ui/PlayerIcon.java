@@ -40,6 +40,22 @@ public class PlayerIcon extends View {
         }
     }
 
+    private void cutout(Canvas canvas, String text, float w, float h, float size) {
+        int layer = canvas.saveLayer(-w / 2 - 1, -h / 2 - 1, w / 2 + 1, h / 2 + 1, null);
+        p.setStyle(Paint.Style.FILL);
+        canvas.drawRoundRect(-w / 2, -h / 2, w / 2, h / 2, 5, 5, p);
+        p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(size);
+        Paint.FontMetrics m = p.getFontMetrics();
+        canvas.drawText(text, 0, -(m.ascent + m.descent) / 2, p);
+        p.setXfermode(null);
+        p.setTypeface(null);
+        p.setTextAlign(Paint.Align.LEFT);
+        canvas.restoreToCount(layer);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
@@ -331,6 +347,10 @@ public class PlayerIcon extends View {
                 canvas.drawLine(-6, -6, 4, 4, p);
                 canvas.drawLine(4, 4, 4, -1, p);
                 canvas.drawLine(4, 4, -1, 4, p);
+                break;
+            case "q_sd":
+            case "q_hd":
+                cutout(canvas, icon.equals("q_hd") ? "HD" : "SD", 57, 36, 25);
                 break;
             case "more":
                 p.setStyle(Paint.Style.FILL);

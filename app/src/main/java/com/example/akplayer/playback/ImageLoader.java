@@ -70,7 +70,7 @@ public final class ImageLoader {
     public static String key(Song s, int px) {
         if (s == null) return null;
         if (s.online()) return s.artUrl == null ? null : YouTube.sized(s.artUrl, px) + "@" + px;
-        return "local:" + s.albumId + "@" + px;
+        return "local:" + (s.uri != null ? s.uri : s.albumId) + "@" + px;
     }
 
     public void load(ImageView view, Song s, int px) {
@@ -152,8 +152,31 @@ public final class ImageLoader {
 
     private static final int RETRIES = 3;
 
+    // An empty file records a song without embedded art, so its file is not opened again.
+    private static void keep(File file, Bitmap b) {
+        File dir = file.getParentFile();
+        if (dir != null) dir.mkdirs();
+        File part = new File(file.getPath() + ".part");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
+            if (b != null) b.compress(Bitmap.CompressFormat.JPEG, 90, out);
+        } catch (Exception e) {
+            part.delete();
+            return;
+        }
+        if (!part.renameTo(file)) part.delete();
+    }
+
     private Bitmap decode(Song s, int px) {
         if (s.online()) return online(s, px, true);
+        File saved = s.uri == null ? null : new File(context.getCacheDir(), "local-art/" + s.id + "-" + px + ".jpg");
+        Bitmap embedded = null;
+        if (saved != null && saved.exists()) {
+            if (saved.length() > 0) embedded = BitmapFactory.decodeFile(saved.getPath());
+        } else {
+            embedded = embedded(s, px);
+            if (saved != null) keep(saved, embedded);
+        }
+        if (embedded != null) return embedded;
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 Uri album = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, s.albumId);
@@ -171,6 +194,28 @@ public final class ImageLoader {
             }
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private Bitmap embedded(Song s, int px) {
+        if (s.uri == null) return null;
+        android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(context, s.uri);
+            byte[] bytes = retriever.getEmbeddedPicture();
+            if (bytes == null) return null;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            Bitmap b = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sampled(bounds, px));
+            return b == null ? null : square(b);
+        } catch (Exception e) {
+            return null;
+        } finally {
+            try {
+                retriever.release();
+            } catch (Exception ignored) {
+            }
         }
     }
 

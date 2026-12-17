@@ -45,9 +45,7 @@ public final class PlaylistScreen extends Screen {
         for (Song x : p.songs) if (x.online()) anyOnline = true;
         PlayerIcon dl = ui.icon("download", true, () -> {
             if (host.hero.downloadedCount(p.songs) < p.songs.size()) {
-                pb.download(p.songs);
-                host.toast("Downloading " + p.name);
-                host.hero.update();
+                host.songOptions.downloadAll(p.songs, p.name, host.hero::update);
             } else host.toast("Already downloaded");
         }, "Download all");
         dl.setIconScale(0.85f);
@@ -72,7 +70,7 @@ public final class PlaylistScreen extends Screen {
                 nav.playList(mixed, 0);
             });
         }
-        TextView count = ui.text(p.songs.size() + (p.songs.size() == 1 ? " song" : " songs") + (total > 0 ? "  -  " + Format.totalTime(total) : ""), 13, Palette.MUTED);
+        TextView count = ui.text(p.songs.size() + (p.songs.size() == 1 ? " song" : " songs") + (total > 0 ? "  -  " + Format.totalTime(total) : ""), 13, Palette.WHITE);
         count.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         ui.weighted(info, count);
         ui.add(root(), info, -1, 56);

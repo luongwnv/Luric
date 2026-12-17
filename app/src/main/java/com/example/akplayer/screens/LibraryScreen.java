@@ -35,6 +35,7 @@ public final class LibraryScreen extends Screen {
     private String homeError;
     private boolean homeStale;
     private String downloadSig = "";
+    private Rows downloadRows;
 
     public LibraryScreen(ScreenHost host) {
         super(host);
@@ -82,7 +83,7 @@ public final class LibraryScreen extends Screen {
         ui.add(root(), header, -1, 56);
         LinearLayout title = ui.row();
         title.setPadding(ui.dp(22), 0, ui.dp(22), 0);
-        TextView lib = ui.text(home ? greeting() : countLabel(), 15, Palette.MUTED);
+        TextView lib = ui.text(home ? greeting() : countLabel(), 15, Palette.WHITE);
         lib.setLetterSpacing(.16f);
         ui.weighted(title, lib);
         PlayerIcon refresh = ui.iconAt("refresh", 1.1f, () -> {
@@ -91,8 +92,8 @@ public final class LibraryScreen extends Screen {
         refresh.setOnClickListener(v -> {
             if (home) reloadHome();
             else {
-                RefreshSpinner.spin(refresh, true);
-                host.library.request();
+                RefreshSpinner.spin(refresh, false);
+                host.library.refresh();
             }
         });
         ui.add(title, refresh, 40, 40);
@@ -168,6 +169,11 @@ public final class LibraryScreen extends Screen {
         }
         ui.add(root(), actions, -1, 48);
         Rows rows = new Rows(ui, images);
+        downloadRows = category.equals("DOWNLOADS") ? rows : null;
+        if (downloadRows != null) rows.setBadges(s -> {
+            com.example.akplayer.playback.DownloadProbe.Info info = pb.downloadInfo(s, this::badgesRead);
+            return info == null ? null : info.badge();
+        });
         if (home) fillOnlineHome(rows);
         else if (category.equals("PLAYLISTS")) renderPlaylists(rows);
         else renderList(rows);
@@ -237,12 +243,23 @@ public final class LibraryScreen extends Screen {
             final int index = i;
             Song s = list.get(i);
             String sub = s.artist + (s.album == null || s.album.isEmpty() ? "" : "  -  " + s.album);
-            if (category.equals("DOWNLOADS") && !pb.isDownloaded(s)) {
-                Integer pct = pb.downloadProgress(s);
-                sub = pct == null ? "Waiting to download" : "Downloading " + pct + "%";
-            }
+            if (category.equals("DOWNLOADS") && !pb.isDownloaded(s)) sub = downloadSub(s);
             rows.item(s.title, sub, s, null, () -> nav.tapSong(list, index), () -> host.songOptions.show(s));
         }
+    }
+
+    private final Runnable refreshBadges = () -> {
+        if (downloadRows != null) downloadRows.notifyDataSetChanged();
+    };
+
+    private void badgesRead() {
+        host.handler.removeCallbacks(refreshBadges);
+        host.handler.postDelayed(refreshBadges, 200);
+    }
+
+    private String downloadSub(Song s) {
+        Integer pct = pb.downloadProgress(s);
+        return pct == null ? "Waiting to download" : "Downloading " + pct + "%";
     }
 
     private void renderPlaylists(Rows rows) {
@@ -352,6 +369,10 @@ public final class LibraryScreen extends Screen {
     }
 
     private void showSearch() {
+        if (category.equals("DOWNLOADS")) {
+            nav.openDownloadSearch();
+            return;
+        }
         boolean local = category.equals("LOCAL");
         nav.openSearch("", local);
     }
@@ -359,14 +380,18 @@ public final class LibraryScreen extends Screen {
     public void onDownloadsChanged() {
         if (category.equals("DOWNLOADS")) {
             StringBuilder sig = new StringBuilder();
-            for (Song d : pb.pendingDownloads())
-                sig.append(d.videoId).append(pb.downloadProgress(d)).append(',');
+            List<Song> pending = pb.pendingDownloads();
+            for (Song d : pending) sig.append(d.videoId).append(',');
             sig.append(pb.store.downloads().size());
             String now = sig.toString();
-            if (!now.equals(downloadSig)) {
+            if (!now.equals(downloadSig) || downloadRows == null) {
                 downloadSig = now;
                 refreshHome();
+                return;
             }
+            boolean changed = false;
+            for (Song d : pending) changed |= downloadRows.setSub(d, downloadSub(d));
+            if (changed) downloadRows.notifyDataSetChanged();
         }
     }
 }

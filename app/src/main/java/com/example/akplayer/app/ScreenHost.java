@@ -7,6 +7,7 @@ import android.widget.Toast;
 
 import com.example.akplayer.online.Page;
 import com.example.akplayer.online.PageCache;
+import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.online.YouTube;
 import com.example.akplayer.online.Section;
 import com.example.akplayer.playback.ImageLoader;
@@ -19,6 +20,7 @@ import com.example.akplayer.ui.Shelves;
 import com.example.akplayer.ui.Skeletons;
 import com.example.akplayer.ui.Ui;
 import com.example.akplayer.ui.drawer.Drawers;
+import com.example.akplayer.ui.drawer.ExtensionsPage;
 import com.example.akplayer.ui.drawer.MenuDrawer;
 import com.example.akplayer.ui.drawer.PlaylistDialogs;
 import com.example.akplayer.ui.drawer.QueueDrawer;
@@ -39,6 +41,7 @@ public final class ScreenHost {
     public final SharedPreferences prefs;
     public final Handler handler = new Handler();
     public final ExecutorService net = Executors.newFixedThreadPool(2);
+    public final ExecutorService search = Executors.newCachedThreadPool();
     public final Playback pb;
     public final ImageLoader images;
     public final Ui ui;
@@ -54,6 +57,7 @@ public final class ScreenHost {
     public final SongOptions songOptions;
     public final SleepTimer sleepTimer;
     public final SettingsDrawer settings;
+    public final ExtensionsPage extensions;
     public final PlaylistDialogs playlists;
     public final Shelves shelves;
     public final LinkedHashMap<String, List<Section>> searchCache = new LinkedHashMap<String, List<Section>>(16, .75f, true) {
@@ -69,6 +73,7 @@ public final class ScreenHost {
         this.activity = activity;
         prefs = activity.getPreferences(0);
         PageCache.init(activity);
+        ExtensionManager.init(activity);
         YouTube.setChartCountry(prefs.getString(CHART_COUNTRY, null));
         pb = Playback.get(activity);
         images = ImageLoader.get(activity);
@@ -84,6 +89,7 @@ public final class ScreenHost {
         songOptions = new SongOptions(this);
         sleepTimer = new SleepTimer(this);
         settings = new SettingsDrawer(this);
+        extensions = new ExtensionsPage(this);
         playlists = new PlaylistDialogs(this);
         shelves = new Shelves(ui, images, songOptions::show);
         nav.createScreens();
@@ -116,8 +122,12 @@ public final class ScreenHost {
     }
 
     public <T> void async(Callable<T> load, Consumer<T> done, Consumer<Exception> failed) {
+        async(net, load, done, failed);
+    }
+
+    public <T> void async(java.util.concurrent.Executor on, Callable<T> load, Consumer<T> done, Consumer<Exception> failed) {
         int token = nav.token();
-        net.execute(() -> {
+        on.execute(() -> {
             try {
                 T value = load.call();
                 handler.post(() -> {
