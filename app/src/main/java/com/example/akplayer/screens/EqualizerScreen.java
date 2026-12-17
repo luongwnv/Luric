@@ -147,14 +147,14 @@ public final class EqualizerScreen extends Screen {
                         throw new IllegalStateException("System EQ is disconnected");
                     eqService.setEqEnabled(on);
                     if (equalizer.getEnabled() != on) {
-                        Toast.makeText(activity, "Device EQ could not be changed", Toast.LENGTH_SHORT).show();
+                        com.example.akplayer.ui.Toasts.show(activity, "Device EQ could not be changed", Toast.LENGTH_SHORT);
                         button.setOnCheckedChangeListener(null);
                         button.setChecked(equalizer.getEnabled());
                         return;
                     }
                     show();
                 } catch (RuntimeException e) {
-                    Toast.makeText(activity, "System EQ could not be changed", Toast.LENGTH_SHORT).show();
+                    com.example.akplayer.ui.Toasts.show(activity, "System EQ could not be changed", Toast.LENGTH_SHORT);
                     show();
                 }
             });
@@ -169,7 +169,7 @@ public final class EqualizerScreen extends Screen {
             main.setBackground(ui.shape(Palette.PLAYER_TEXT, 4));
             main.setTextColor(Palette.BG);
             ui.weighted(tabs, main);
-            TextView advanced = ui.button("Advanced", 14, () -> Toast.makeText(activity, "Q and parametric controls are not available on this EQ", Toast.LENGTH_LONG).show());
+            TextView advanced = ui.button("Advanced", 14, () -> com.example.akplayer.ui.Toasts.show(activity, "Q and parametric controls are not available on this EQ", Toast.LENGTH_LONG));
             advanced.setTextColor(Palette.PLAYER_DIM);
             ui.weighted(tabs, advanced);
             LinearLayout wrap = ui.column();
@@ -211,7 +211,7 @@ public final class EqualizerScreen extends Screen {
                         curve.invalidate();
                         return actual;
                     } catch (RuntimeException e) {
-                        Toast.makeText(activity, "Unable to adjust EQ band", Toast.LENGTH_SHORT).show();
+                        com.example.akplayer.ui.Toasts.show(activity, "Unable to adjust EQ band", Toast.LENGTH_SHORT);
                         return value;
                     }
                 });
@@ -237,7 +237,7 @@ public final class EqualizerScreen extends Screen {
             ui.weighted(footer, ui.button("SAVE AS", 12, this::saveEqProfile));
             ui.add(root(), footer, -1, 42);
         } catch (RuntimeException e) {
-            Toast.makeText(activity, "Device EQ unavailable", Toast.LENGTH_LONG).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Device EQ unavailable", Toast.LENGTH_LONG);
             equalizer = null;
             show();
         }
@@ -264,9 +264,9 @@ public final class EqualizerScreen extends Screen {
         try {
             EqPreferences.save(host.prefs, equalizer);
             show();
-            Toast.makeText(activity, "Saved to " + profileName(profileId()), Toast.LENGTH_SHORT).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Saved to " + profileName(profileId()), Toast.LENGTH_SHORT);
         } catch (RuntimeException e) {
-            Toast.makeText(activity, "Could not save EQ profile", Toast.LENGTH_SHORT).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Could not save EQ profile", Toast.LENGTH_SHORT);
         }
     }
 
@@ -275,9 +275,9 @@ public final class EqualizerScreen extends Screen {
         try {
             EqPreferences.revert(host.prefs, equalizer);
             show();
-            Toast.makeText(activity, "Restored last saved profile", Toast.LENGTH_SHORT).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Restored last saved profile", Toast.LENGTH_SHORT);
         } catch (RuntimeException e) {
-            Toast.makeText(activity, "Could not restore EQ profile", Toast.LENGTH_SHORT).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Could not restore EQ profile", Toast.LENGTH_SHORT);
         }
     }
 
@@ -319,7 +319,7 @@ public final class EqualizerScreen extends Screen {
                     applyProfile();
                     show();
                 } catch (RuntimeException e) {
-                    Toast.makeText(activity, "Unable to load EQ profile", Toast.LENGTH_SHORT).show();
+                    com.example.akplayer.ui.Toasts.show(activity, "Unable to load EQ profile", Toast.LENGTH_SHORT);
                 }
             }));
             ui.add(list, item, -1, 54);
@@ -342,7 +342,7 @@ public final class EqualizerScreen extends Screen {
                 }
             }
             show();
-            Toast.makeText(activity, "Deleted " + name, Toast.LENGTH_SHORT).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Deleted " + name, Toast.LENGTH_SHORT);
         });
         host.drawers.item(list, "CANCEL", this::showEqProfiles);
     }
@@ -370,12 +370,12 @@ public final class EqualizerScreen extends Screen {
         host.drawers.item(list, "SAVE", () -> {
             String label = name.getText().toString().trim();
             if (label.isEmpty()) {
-                Toast.makeText(activity, "Enter a profile name", Toast.LENGTH_SHORT).show();
+                com.example.akplayer.ui.Toasts.show(activity, "Enter a profile name", Toast.LENGTH_SHORT);
                 saveEqProfile();
                 return;
             }
             if (equalizer == null) {
-                Toast.makeText(activity, "Device EQ is unavailable", Toast.LENGTH_SHORT).show();
+                com.example.akplayer.ui.Toasts.show(activity, "Device EQ is unavailable", Toast.LENGTH_SHORT);
                 return;
             }
             try {
@@ -387,9 +387,9 @@ public final class EqualizerScreen extends Screen {
                     edit.putInt("eq_profile_" + id + "_gain_" + equalizer.getCenterFreq(i), equalizer.getBandLevel(i));
                 edit.apply();
                 show();
-                Toast.makeText(activity, "EQ profile saved", Toast.LENGTH_SHORT).show();
+                com.example.akplayer.ui.Toasts.show(activity, "EQ profile saved", Toast.LENGTH_SHORT);
             } catch (RuntimeException e) {
-                Toast.makeText(activity, "Could not save EQ profile", Toast.LENGTH_SHORT).show();
+                com.example.akplayer.ui.Toasts.show(activity, "Could not save EQ profile", Toast.LENGTH_SHORT);
             }
         });
     }
@@ -409,7 +409,7 @@ public final class EqualizerScreen extends Screen {
             editor.apply();
             show();
         } catch (RuntimeException e) {
-            Toast.makeText(activity, "Unable to reset device EQ", Toast.LENGTH_SHORT).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Unable to reset device EQ", Toast.LENGTH_SHORT);
         }
     }
 
@@ -419,7 +419,7 @@ public final class EqualizerScreen extends Screen {
             if (intent != null) activity.startActivity(intent);
             else activity.startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));
         } catch (Exception e) {
-            Toast.makeText(activity, "FiiO EQ is unavailable", Toast.LENGTH_LONG).show();
+            com.example.akplayer.ui.Toasts.show(activity, "FiiO EQ is unavailable", Toast.LENGTH_LONG);
         }
     }
 }

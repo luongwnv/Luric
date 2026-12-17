@@ -307,6 +307,15 @@ public class PlayerIcon extends View {
                 canvas.drawLine(-10, 0, 10, 0, p);
                 canvas.drawLine(0, -10, 0, 10, p);
                 break;
+            case "repeat_one":
+                p.setStyle(Paint.Style.FILL);
+                p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(8);
+                canvas.drawText("1", 0, 3, p);
+                p.setTypeface(null);
+                p.setTextAlign(Paint.Align.LEFT);
+                p.setStyle(Paint.Style.STROKE);
             case "repeat":
                 canvas.drawLine(-9, -5, 8, -5, p);
                 canvas.drawLine(8, -5, 5, -8, p);

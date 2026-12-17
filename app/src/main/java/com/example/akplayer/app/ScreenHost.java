@@ -96,7 +96,7 @@ public final class ScreenHost {
     }
 
     public void toast(String s) {
-        Toast.makeText(activity, s, Toast.LENGTH_SHORT).show();
+        com.example.akplayer.ui.Toasts.show(activity, s, Toast.LENGTH_SHORT);
     }
 
     public void cachedPage(String key, Callable<Page> load, Consumer<Page> render, Runnable loading, Consumer<Exception> failed) {

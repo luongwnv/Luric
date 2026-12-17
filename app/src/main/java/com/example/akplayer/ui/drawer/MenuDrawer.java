@@ -59,7 +59,7 @@ public final class MenuDrawer extends HostComponent {
             try {
                 host.activity.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)));
             } catch (Exception e) {
-                android.widget.Toast.makeText(host.activity, url, android.widget.Toast.LENGTH_LONG).show();
+                com.example.akplayer.ui.Toasts.show(host.activity, url, android.widget.Toast.LENGTH_LONG);
             }
         });
         ui.add(list, row, -1, 62);

@@ -139,12 +139,11 @@ public final class LocalLibrary {
             handler.post(() -> {
                 if (activity.isDestroyed() || generation != libraryGeneration) return;
                 if (error) {
-                    Toast.makeText(activity, "Could not read the music library", Toast.LENGTH_LONG).show();
+                    com.example.akplayer.ui.Toasts.show(activity, "Could not read the music library", Toast.LENGTH_LONG);
                     return;
                 }
                 songs.clear();
                 songs.addAll(loaded);
-                if (rescan) Toast.makeText(activity, loaded.size() + (loaded.size() == 1 ? " song" : " songs") + " on this device", Toast.LENGTH_SHORT).show();
                 onLoaded.run();
             });
         });

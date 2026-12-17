@@ -11,6 +11,9 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.Renderer;
 import androidx.media3.exoplayer.audio.AudioRendererEventListener;
 import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider;
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 
@@ -36,8 +39,28 @@ final class HiResAudio {
         return (((data[start + 12] & 1) << 4) | ((data[start + 13] & 0xff) >> 4)) + 1;
     }
 
-    static DefaultRenderersFactory renderers(Context context, BooleanSupplier allowed) {
+    static DefaultRenderersFactory renderers(Context context, BooleanSupplier allowed, java.util.function.Consumer<GainSink> onSink) {
         return new DefaultRenderersFactory(context) {
+            @Override
+            protected AudioSink buildAudioSink(Context c, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+                // Shorter than the default so a skip fade starts sooner, long enough that the FiiO never runs dry.
+                AudioTrackAudioOutputProvider tracks = new AudioTrackAudioOutputProvider.Builder(c)
+                        .setAudioTrackBufferSizeProvider(new DefaultAudioTrackBufferSizeProvider.Builder()
+                                .setMinPcmBufferDurationUs(300_000)
+                                .setTargetPcmBufferDurationUs(400_000)
+                                .setMaxPcmBufferDurationUs(500_000)
+                                .build())
+                        .build();
+                AudioSink sink = new DefaultAudioSink.Builder(c)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                        .setAudioOutputProvider(new OutputPool(tracks))
+                        .build();
+                GainSink gain = new GainSink(sink);
+                onSink.accept(gain);
+                return gain;
+            }
+
             @Override
             protected void buildAudioRenderers(Context c, int mode, MediaCodecSelector selector, boolean decoderFallback, AudioSink sink, Handler handler, AudioRendererEventListener listener, ArrayList<Renderer> out) {
                 int first = out.size();
@@ -48,8 +71,8 @@ final class HiResAudio {
                         @Override
                         protected MediaFormat getMediaFormat(Format format, String codecMimeType, int maxInputSize, float operatingRate) {
                             MediaFormat media = super.getMediaFormat(format, codecMimeType, maxInputSize, operatingRate);
-                            // media3 asks every decoder for float once float output is on; only hi-res sources should get it.
-                            if (media.containsKey(MediaFormat.KEY_PCM_ENCODING) && (sourceBits(format) <= 16 || !allowed.getAsBoolean()))
+                            // Every song goes out as float, so the DAC keeps one format across songs; skip silence needs 16-bit.
+                            if (media.containsKey(MediaFormat.KEY_PCM_ENCODING) && !allowed.getAsBoolean())
                                 media.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
                             return media;
                         }

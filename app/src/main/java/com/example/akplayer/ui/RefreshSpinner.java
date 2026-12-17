@@ -20,6 +20,12 @@ public final class RefreshSpinner {
         refreshIcon = icon;
     }
 
+    public void start(View icon) {
+        refreshIcon = icon;
+        icon.animate().cancel();
+        spinFrom(icon, 0);
+    }
+
     public void restore(boolean loading) {
         if (SystemClock.uptimeMillis() - refreshAt > 500) refreshAngle = -1;
         if (refreshIcon != null) {

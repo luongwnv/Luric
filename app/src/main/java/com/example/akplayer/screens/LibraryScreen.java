@@ -17,7 +17,6 @@ import com.example.akplayer.playback.OnlineStore;
 import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.Palette;
 import com.example.akplayer.ui.PlayerIcon;
-import com.example.akplayer.ui.RefreshSpinner;
 import com.example.akplayer.ui.Rows;
 
 import java.util.ArrayList;
@@ -92,7 +91,7 @@ public final class LibraryScreen extends Screen {
         refresh.setOnClickListener(v -> {
             if (home) reloadHome();
             else {
-                RefreshSpinner.spin(refresh, false);
+                host.spinner.start(refresh);
                 host.library.refresh();
             }
         });
@@ -121,9 +120,13 @@ public final class LibraryScreen extends Screen {
         ui.divider(root());
         if (selectedTab != null) {
             TextView sel = selectedTab;
-            tabScroll.post(() -> {
-                if (sel.getRight() > tabScroll.getWidth())
+            tabScroll.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                public boolean onPreDraw() {
+                    tabScroll.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (sel.getRight() <= tabScroll.getWidth()) return true;
                     tabScroll.scrollTo(sel.getRight() - tabScroll.getWidth() + ui.dp(12), 0);
+                    return false;
+                }
             });
         }
         LinearLayout actions = ui.row();

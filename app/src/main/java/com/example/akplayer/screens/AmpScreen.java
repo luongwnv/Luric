@@ -52,7 +52,7 @@ public final class AmpScreen extends Screen {
                 line.setOnClickListener(v -> openAmpSettings());
             } else {
                 ui.add(line, new View(activity), 30, 44);
-                line.setOnClickListener(v -> Toast.makeText(activity, "FiiO M11S does not support Super gain", Toast.LENGTH_SHORT).show());
+                line.setOnClickListener(v -> com.example.akplayer.ui.Toasts.show(activity, "FiiO M11S does not support Super gain", Toast.LENGTH_SHORT));
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, ui.dp(62));
             lp.topMargin = ui.dp(9);
@@ -67,7 +67,7 @@ public final class AmpScreen extends Screen {
         try {
             activity.startActivity(new Intent(Settings.ACTION_SOUND_SETTINGS));
         } catch (Exception e) {
-            Toast.makeText(activity, "Could not open device audio settings", Toast.LENGTH_LONG).show();
+            com.example.akplayer.ui.Toasts.show(activity, "Could not open device audio settings", Toast.LENGTH_LONG);
         }
     }
 }

@@ -97,7 +97,7 @@ public final class ExternalScreen extends Screen {
                 try {
                     activity.startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
                 } catch (Exception e) {
-                    Toast.makeText(activity, "Could not open notification settings", Toast.LENGTH_LONG).show();
+                    com.example.akplayer.ui.Toasts.show(activity, "Could not open notification settings", Toast.LENGTH_LONG);
                 }
             });
             return;
@@ -204,7 +204,7 @@ public final class ExternalScreen extends Screen {
                 if (externalController != null && canSkip)
                     externalController.getTransportControls().skipToQueueItem(item.getQueueId());
                 else
-                    Toast.makeText(activity, "The source app does not support selecting tracks from the queue", Toast.LENGTH_SHORT).show();
+                    com.example.akplayer.ui.Toasts.show(activity, "The source app does not support selecting tracks from the queue", Toast.LENGTH_SHORT);
             });
         }
     }
@@ -225,6 +225,6 @@ public final class ExternalScreen extends Screen {
     }
 
     public void unavailable() {
-        Toast.makeText(activity, "This action is managed by the source app", Toast.LENGTH_SHORT).show();
+        com.example.akplayer.ui.Toasts.show(activity, "This action is managed by the source app", Toast.LENGTH_SHORT);
     }
 }

@@ -22,6 +22,7 @@ import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.Format;
 import com.example.akplayer.ui.ArtView;
 import com.example.akplayer.ui.Palette;
+import com.example.akplayer.playback.Playback;
 import com.example.akplayer.ui.PlayerIcon;
 import com.example.akplayer.ui.Ui;
 
@@ -184,7 +185,6 @@ public final class PlayerScreen extends Screen {
         ui.weighted(tools, ui.icon("plus", !external, () -> {
             if (!external && s != null) {
                 pb.enqueue(s);
-                host.toast("Added to queue");
             } else nav.external().unavailable();
         }, "Add to queue"));
         ui.weighted(tools, ui.icon("star", !external && s != null && host.library.isFavorite(s), () -> {
@@ -198,18 +198,21 @@ public final class PlayerScreen extends Screen {
             lyrics.setIcon(lyricsIcon);
             ui.weighted(tools, lyricsIcon);
         }
-        ui.weighted(tools, ui.icon("repeat", !external && pb.repeat, () -> {
+        boolean repeating = !external && pb.repeatMode != Playback.REPEAT_OFF;
+        PlayerIcon repeat = ui.icon(!external && pb.repeatMode == Playback.REPEAT_ONE ? "repeat_one" : "repeat", repeating, () -> {
             if (!external) {
-                pb.repeat = !pb.repeat;
+                pb.cycleRepeat();
                 show();
             } else nav.external().unavailable();
-        }, "Repeat"));
-        ui.weighted(tools, ui.icon("shuffle", !external && pb.shuffle, () -> {
+        }, "Repeat");
+        ui.weighted(tools, repeat);
+        PlayerIcon shuffle = ui.icon("shuffle", !external && pb.shuffle, () -> {
             if (!external) {
-                pb.shuffle = !pb.shuffle;
+                pb.toggleShuffle();
                 show();
             } else nav.external().unavailable();
-        }, "Shuffle"));
+        }, "Shuffle");
+        ui.weighted(tools, shuffle);
         ui.weighted(tools, ui.icon("more", true, () -> {
             if (external) nav.external().openExternalApp();
             else if (s != null) playerOptions(s);

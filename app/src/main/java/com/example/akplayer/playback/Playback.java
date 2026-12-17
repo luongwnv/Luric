@@ -66,7 +66,10 @@ public final class Playback {
 
     public final ArrayList<Song> queue = new ArrayList<>();
     public int current = -1;
-    public boolean shuffle, repeat, radio;
+    public static final int REPEAT_OFF = 0, REPEAT_ALL = 1, REPEAT_ONE = 2;
+    public boolean shuffle, radio;
+    public int repeatMode;
+    private final java.util.Set<Song> shufflePlayed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     public String error;
 
     private final Context context;
@@ -95,9 +98,14 @@ public final class Playback {
     private float fadeGain = 1f;
     private long fadeInMs, fadeInStart;
     private boolean fadeInPending;
-    private static final long SKIP_DIP_MS = 450;
-    private long holdUntil;
+    private static final long SKIP_OUT_MS = 800, SKIP_IN_MS = 120, PAUSE_FADE_MS = 250, RESUME_FADE_MS = 200, PAUSED_KEEP_MS = 60_000;
+    private long holdUntil, closingSince;
+    private boolean pausing;
+    private final Runnable finishPause = this::finishPause;
+    private int audioSession;
+    private final ArrayList<GainSink> closing = new ArrayList<>();
     private final Runnable releaseHold = this::releaseHold;
+    private final java.util.Map<ExoPlayer, GainSink> gains = new java.util.WeakHashMap<>();
     private static final AudioAttributes ATTRS = new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build();
     private final Runnable watch = this::watchEnd;
     private final Runnable fadeInStep = this::fadeInStep;
@@ -139,6 +147,8 @@ public final class Playback {
         this.context = context;
         ExtensionManager.init(context);
         prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE);
+        shuffle = prefs.getBoolean("shuffle", false);
+        repeatMode = prefs.getInt("repeat_mode", REPEAT_OFF);
         store = new OnlineStore(context);
         StreamResolver.setMaxKbps(qualityKbps(quality()));
         StreamResolver.setAacOnly(prefs.getBoolean("aac_only", false));
@@ -263,8 +273,30 @@ public final class Playback {
         return s != null && (s.online() || !viaMediaPlayer);
     }
 
+    public int cycleRepeat() {
+        repeatMode = (repeatMode + 1) % 3;
+        prefs.edit().putInt("repeat_mode", repeatMode).apply();
+        shuffleNext = -1;
+        prefetchNext();
+        changed();
+        return repeatMode;
+    }
+
+    public boolean toggleShuffle() {
+        shuffle = !shuffle;
+        prefs.edit().putBoolean("shuffle", shuffle).apply();
+        shufflePlayed.clear();
+        Song now = currentSong();
+        if (now != null) shufflePlayed.add(now);
+        shuffleNext = -1;
+        prefetchNext();
+        changed();
+        return shuffle;
+    }
+
     public void playList(List<Song> list, int index) {
         radio = false;
+        shufflePlayed.clear();
         if (!sameQueue(list)) {
             queue.clear();
             queue.addAll(list);
@@ -340,11 +372,23 @@ public final class Playback {
     int upcomingIndex() {
         if (queue.isEmpty()) return -1;
         if (shuffle) {
-            if (shuffleNext < 0 || shuffleNext >= queue.size())
-                shuffleNext = queue.size() == 1 ? 0 : (current + 1 + random.nextInt(queue.size() - 1)) % queue.size();
+            if (shuffleNext < 0 || shuffleNext >= queue.size()) shuffleNext = pickShuffled();
             return shuffleNext;
         }
-        return current + 1 < queue.size() ? current + 1 : (repeat ? 0 : -1);
+        return current + 1 < queue.size() ? current + 1 : (repeatMode == REPEAT_ALL ? 0 : -1);
+    }
+
+    // Every song once in random order; then start over only when repeating all.
+    private int pickShuffled() {
+        if (queue.size() == 1) return repeatMode == REPEAT_ALL ? 0 : -1;
+        ArrayList<Integer> left = new ArrayList<>();
+        for (int i = 0; i < queue.size(); i++)
+            if (i != current && !shufflePlayed.contains(queue.get(i))) left.add(i);
+        if (left.isEmpty()) {
+            if (repeatMode != REPEAT_ALL) return -1;
+            for (int i = 0; i < queue.size(); i++) if (i != current) left.add(i);
+        }
+        return left.get(random.nextInt(left.size()));
     }
 
     public void next() {
@@ -363,13 +407,19 @@ public final class Playback {
 
     // ---- playing ---------------------------------------------------------------
 
-    // A manual skip dips the playing song out first and starts the next one once it is quiet.
+    // Like Apple Music: a manual skip quickly fades the playing song out, then the next one starts.
     public void play(int index) {
         boolean dip = isPlaying();
-        if (dip) fadeOutCurrent(SKIP_DIP_MS);
+        if (dip) fadeOutCurrent(SKIP_OUT_MS);
         main.removeCallbacks(releaseHold);
-        holdUntil = dip ? SystemClock.uptimeMillis() + SKIP_DIP_MS : 0;
+        // The new song queues right behind the old one's fade on the same output, so there is no gap to wait out.
+        holdUntil = dip ? SystemClock.uptimeMillis() + SKIP_OUT_MS + 60 : 0;
         play(index, 0);
+    }
+
+    private void waitHold(long ms) {
+        holdUntil = SystemClock.uptimeMillis() + ms;
+        main.postDelayed(releaseHold, ms);
     }
 
     private boolean holding() {
@@ -379,9 +429,33 @@ public final class Playback {
     private void releaseHold() {
         main.removeCallbacks(releaseHold);
         if (holdUntil == 0) return;
+        long now = SystemClock.uptimeMillis();
+        if (!fading.isEmpty()) {
+            // Close the silent old song first and let the new one continue on its output.
+            OutputPool.handover(1_500);
+            for (Fader f : new ArrayList<>(fading)) {
+                if (f.gain != null) closing.add(f.gain);
+                f.finish();
+            }
+            closingSince = now;
+        }
+        if (!closing.isEmpty()) {
+            boolean open = false;
+            for (GainSink g : closing) open |= !g.closed();
+            // The old output is released asynchronously; wait until it is parked so the new song reuses it.
+            if ((open || !OutputPool.hasIdle()) && now - closingSince < 400) {
+                waitHold(20);
+                return;
+            }
+            closing.clear();
+        }
         holdUntil = 0;
         if (onExo()) {
-            if (exo != null) exo.setPlayWhenReady(true);
+            if (exo != null) {
+                GainSink gain = gains.get(exo);
+                if (gain != null) gain.gate(false);
+                exo.setPlayWhenReady(true);
+            }
         } else if (local != null && localReady && !sleepExpired()) {
             try {
                 if (!local.isPlaying()) local.start();
@@ -393,6 +467,8 @@ public final class Playback {
 
     private void play(int index, long fadeMs) {
         if (queue.isEmpty()) return;
+        pausing = false;
+        main.removeCallbacks(finishPause);
         boolean fade = fadeMs > 0 && isPlaying();
         if (fade) fadeOutCurrent(fadeMs);
         fadeInMs = fade ? fadeMs : 0;
@@ -401,11 +477,21 @@ public final class Playback {
         fadeGain = fade ? 0f : 1f;
         current = (index + queue.size()) % queue.size();
         shuffleNext = -1;
+        if (shufflePlayed.size() >= queue.size()) shufflePlayed.clear();
+        shufflePlayed.add(queue.get(current));
         retries = 0;
         error = null;
         Song s = queue.get(current);
         viaMediaPlayer = false;
+        GainSink next = gains.get(exo());
+        if (next != null) next.gate(holding());
         playOnline(s);
+        GainSink gain = gains.get(exo);
+        if (gain != null) {
+            gain.ramp(0f, 1f, fade ? fadeMs : SKIP_IN_MS);
+            fadeGain = 1f;
+            applyVolume();
+        }
         startService();
         kickWatch();
         changed();
@@ -416,17 +502,27 @@ public final class Playback {
         final MediaPlayer mediaPlayer;
         final float from;
         final long length, start = SystemClock.uptimeMillis();
+        final GainSink gain;
 
         Fader(ExoPlayer x, MediaPlayer m, float from, long length) {
             exoPlayer = x;
             mediaPlayer = m;
             this.from = from;
             this.length = Math.max(1, length);
-            main.post(this);
+            gain = x == null ? null : gains.get(x);
+            if (gain != null) {
+                long queued = gain.queuedMs();
+                gain.ramp(Float.NaN, 0f, this.length);
+                main.postDelayed(this, this.length + queued + 400);
+            } else main.post(this);
         }
 
         @Override
         public void run() {
+            if (gain != null) {
+                finish();
+                return;
+            }
             float t = Math.min(1f, (SystemClock.uptimeMillis() - start) / (float) length);
             float g = from * (float) Math.cos(t * Math.PI / 2);
             try {
@@ -478,6 +574,12 @@ public final class Playback {
 
     private void stopFades() {
         for (Fader f : new ArrayList<>(fading)) f.finish();
+        GainSink gain = exo == null ? null : gains.get(exo);
+        if (gain != null) {
+            gain.gate(false);
+            gain.set(1f);
+            fadeInPending = false;
+        }
         if (fadeGain < 1f) {
             main.removeCallbacks(fadeInStep);
             fadeInPending = false;
@@ -488,6 +590,12 @@ public final class Playback {
 
     private void startFadeIn() {
         fadeInPending = false;
+        GainSink gain = onExo() && exo != null ? gains.get(exo) : null;
+        if (gain != null) {
+            fadeGain = 1f;
+            applyVolume();
+            return;
+        }
         if (fadeInMs <= 0) {
             fadeGain = 1f;
             applyVolume();
@@ -515,7 +623,7 @@ public final class Playback {
         if (current < 0) return;
         boolean playing = isPlaying();
         long cf = crossfadeSeconds() * 1000L;
-        if (playing && cf > 0 && isReady() && !sleepAfterTrack && !sleepExpired() && !(repeat && queue.size() == 1)) {
+        if (playing && cf > 0 && isReady() && !sleepAfterTrack && !sleepExpired() && repeatMode != REPEAT_ONE) {
             long d = duration(), left = d - position();
             if (d > cf * 2 + 5000 && left <= cf) {
                 int next = upcomingIndex();
@@ -592,10 +700,33 @@ public final class Playback {
         Uri downloadedFile = downloadedFileUri(s);
         if (downloadedFile != null) {
             MediaItem item = new MediaItem.Builder().setUri(downloadedFile).setMediaId(s.videoId).build();
-            return new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(new DefaultDataSource.Factory(context))
+            return new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(FragmentIndex.wrap(new DefaultDataSource.Factory(context)))
                     .createMediaSource(item);
         }
-        return new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(isDownloaded(s) ? playerFactory : cachedFactory).createMediaSource(mediaItem(s));
+        return new androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(isDownloaded(s) ? FragmentIndex.wrap(playerFactory) : cachedFactory).createMediaSource(mediaItem(s));
+    }
+
+    private void warmSeekIndexes() {
+        Thread t = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST);
+            SystemClock.sleep(5_000);
+            for (Song s : store.downloads()) {
+                try {
+                    prepareSeekIndex(s);
+                } catch (Exception ignored) {
+                }
+                // Spread the disk reads out so they never compete with the song being played.
+                SystemClock.sleep(250);
+            }
+        }, "seek-index");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private void prepareSeekIndex(Song s) {
+        Uri file = downloadedFileUri(s);
+        if (file != null) FragmentIndex.prepare(new DefaultDataSource.Factory(context), file, null);
+        else FragmentIndex.prepare(playerFactory, mediaItem(s).localConfiguration.uri, cacheKey(s.videoId));
     }
 
     private Uri downloadedFileUri(Song s) {
@@ -665,7 +796,7 @@ public final class Playback {
             pause();
             return;
         }
-        if (repeat && queue.size() == 1) {
+        if (repeatMode == REPEAT_ONE || (repeatMode == REPEAT_ALL && queue.size() == 1)) {
             play(current);
             return;
         }
@@ -686,9 +817,18 @@ public final class Playback {
     void pause() {
         main.removeCallbacks(releaseHold);
         holdUntil = 0;
+        closing.clear();
         stopFades();
         if (onExo()) {
-            if (exo != null) exo.pause();
+            GainSink gain = exo == null ? null : gains.get(exo);
+            if (gain != null && exo.isPlaying() && !dsdConversion()) {
+                // Fade out but keep the output running: the FiiO re-clocks, with a click, whenever a stopped output starts again.
+                pausing = true;
+                gain.ramp(Float.NaN, 0f, PAUSE_FADE_MS);
+                main.removeCallbacks(finishPause);
+                // As soon as the fade is written; what is still queued plays out on the running output.
+                main.postDelayed(finishPause, PAUSE_FADE_MS + 40);
+            } else if (exo != null) exo.pause();
         } else if (local != null && localReady) {
             try {
                 local.pause();
@@ -698,10 +838,41 @@ public final class Playback {
         changed();
     }
 
+    // FiiO's PCM-to-DSD mode hisses on silence and fades, so there a pause stops the output outright, as before.
+    private boolean dsdConversion() {
+        boolean on;
+        try {
+            on = android.provider.Settings.System.getInt(context.getContentResolver(), "all2dsd_ctl_value", 0) != 0;
+        } catch (RuntimeException e) {
+            on = false;
+        }
+        return on;
+    }
+
+    private void finishPause() {
+        if (!pausing) return;
+        pausing = false;
+        if (exo == null) return;
+        OutputPool.softPause(PAUSED_KEEP_MS);
+        exo.pause();
+        changed();
+    }
+
     void resume() {
         if (current < 0 && !queue.isEmpty()) {
             play(0);
             return;
+        }
+        if (onExo() && exo != null) {
+            GainSink gain = gains.get(exo);
+            if (pausing) {
+                pausing = false;
+                main.removeCallbacks(finishPause);
+                if (gain != null) gain.ramp(Float.NaN, 1f, RESUME_FADE_MS);
+                changed();
+                return;
+            }
+            if (gain != null && !dsdConversion()) gain.ramp(0f, 1f, RESUME_FADE_MS);
         }
         if (onExo()) {
             if (exo != null) {
@@ -732,6 +903,7 @@ public final class Playback {
     }
 
     public boolean isPlaying() {
+        if (pausing) return false;
         if (holding() && currentSong() != null) return true;
         if (onExo())
             return exo != null && exo.getPlayWhenReady() && exo.getPlaybackState() != Player.STATE_ENDED && exo.getPlaybackState() != Player.STATE_IDLE;
@@ -980,7 +1152,8 @@ public final class Playback {
     private final androidx.media3.exoplayer.analytics.AnalyticsListener formatListener = new androidx.media3.exoplayer.analytics.AnalyticsListener() {
         @Override
         public void onAudioTrackInitialized(EventTime t, androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig c) {
-            outFormat = formatLabel(encodingBits(c.encoding), c.sampleRate);
+            // Float is only the output container; the label shows the source's depth.
+            outFormat = formatLabel(c.encoding == C.ENCODING_PCM_FLOAT ? 16 : encodingBits(c.encoding), c.sampleRate);
             changed();
         }
     };
@@ -992,6 +1165,8 @@ public final class Playback {
         if (spareExo != null) {
             exo = spareExo;
             spareExo = null;
+            GainSink gain = gains.get(exo);
+            if (gain != null) gain.set(1f);
         } else exo = buildExo();
         exo.setAudioAttributes(ATTRS, true);
         exo.setSkipSilenceEnabled(skipSilence());
@@ -1005,6 +1180,7 @@ public final class Playback {
         StandaloneDatabaseProvider db = new StandaloneDatabaseProvider(context);
         cache = new SimpleCache(new File(context.getCacheDir(), "media"), new LeastRecentlyUsedCacheEvictor(cacheLimitBytes()), db);
         downloads = new SimpleCache(new File(context.getFilesDir(), "downloads"), new NoOpCacheEvictor(), db);
+        FragmentIndex.init(new File(context.getFilesDir(), "seek_index"));
         OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(Http.getClient());
         DataSource.Factory source = new DefaultDataSource.Factory(context, http);
         sourceFactory = source;
@@ -1025,6 +1201,7 @@ public final class Playback {
                 .setUpstreamDataSourceFactory(cachedFactory)
                 .setCacheWriteDataSinkFactory(null)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+        warmSeekIndexes();
     }
 
     private ExoPlayer buildExo() {
@@ -1034,12 +1211,19 @@ public final class Playback {
                 .setPrioritizeTimeOverSizeThresholds(true)
                 .setBackBuffer(30_000, true)
                 .build();
-        return new ExoPlayer.Builder(context, HiResAudio.renderers(context, () -> !skipSilence()))
+        GainSink[] gain = new GainSink[1];
+        ExoPlayer player = new ExoPlayer.Builder(context, HiResAudio.renderers(context, () -> !skipSilence(), g -> gain[0] = g))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(cachedFactory))
                 .setLoadControl(load)
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
+                .setPlaybackLooper(OutputPool.looper())
                 .build();
+        if (audioSession == 0) audioSession = androidx.media3.common.util.Util.generateAudioSessionIdV21(context);
+        // One session for every player, so the next song can take over the previous song's output.
+        player.setAudioSessionId(audioSession);
+        if (gain[0] != null) gains.put(player, gain[0]);
+        return player;
     }
 
     // ---- downloads ---------------------------------------------------------------
@@ -1197,6 +1381,7 @@ public final class Playback {
             prefs.edit().putString("dl_key_" + s.videoId, key).apply();
             store.addDownload(s);
             OfflineExtras.save(context, s);
+            prepareSeekIndex(s);
             ok = true;
             android.util.Log.d("CrimsonPlayback", "Download done " + s.videoId);
         } catch (Exception e) {
@@ -1214,9 +1399,9 @@ public final class Playback {
             else batchFailed++;
             downloadNotice(null, 0, true);
             if (!done)
-                android.widget.Toast.makeText(context, ExtensionManager.needsVerification()
+                com.example.akplayer.ui.Toasts.show(context, ExtensionManager.needsVerification()
                         ? "Download failed: finish the verification in the browser, then try again"
-                        : "Download failed: " + s.title, android.widget.Toast.LENGTH_LONG).show();
+                        : "Download failed: " + s.title, android.widget.Toast.LENGTH_LONG);
         });
         changed();
     }

@@ -196,21 +196,36 @@ public final class Navigator {
     private void restoreScroll(String key, int token) {
         int[] pos = key == null ? null : scrollPositions.get(key);
         if (pos == null || pos[0] == 0 && pos[1] >= 0) return;
-        host.handler.post(new Runnable() {
+        Runnable retry = new Runnable() {
             int tries;
 
             public void run() {
-                if (token != screenToken) return;
-                AbsListView list = mainList(root);
-                if (list != null && list.getFirstVisiblePosition() > 0) return;
-                if (list != null && list.getAdapter() != null && list.getAdapter().getCount() > pos[0]) {
-                    if (list instanceof ListView) ((ListView) list).setSelectionFromTop(pos[0], pos[1]);
-                    else list.setSelection(pos[0]);
-                    return;
-                }
+                if (token != screenToken || applyScroll(pos)) return;
                 if (++tries < 40) host.handler.postDelayed(this, 75);
             }
+        };
+        // Scroll before the rebuilt screen's first frame, so it never flashes at the top.
+        android.view.ViewTreeObserver observer = activity.getWindow().getDecorView().getViewTreeObserver();
+        observer.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                android.view.ViewTreeObserver o = activity.getWindow().getDecorView().getViewTreeObserver();
+                if (o.isAlive()) o.removeOnPreDrawListener(this);
+                if (token != screenToken) return true;
+                AbsListView list = mainList(root);
+                boolean moved = list != null && list.getFirstVisiblePosition() == 0 && applyScroll(pos);
+                if (!moved) host.handler.post(retry);
+                return !moved;
+            }
         });
+    }
+
+    private boolean applyScroll(int[] pos) {
+        AbsListView list = mainList(root);
+        if (list != null && list.getFirstVisiblePosition() > 0) return true;
+        if (list == null || list.getAdapter() == null || list.getAdapter().getCount() <= pos[0]) return false;
+        if (list instanceof ListView) ((ListView) list).setSelectionFromTop(pos[0], pos[1]);
+        else list.setSelection(pos[0]);
+        return true;
     }
 
     public void navigate(Screen next) {
