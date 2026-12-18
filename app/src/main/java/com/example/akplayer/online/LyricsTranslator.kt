@@ -38,30 +38,32 @@ object LyricsTranslator {
         val resolved: List<String>
         val reliable: Boolean
         try {
-            // Lines already in the target's own script need no translation; the rest (foreign) are translated together.
-            // Whole-block auto-detect fails on mixed lyrics, but a block of only the foreign lines detects correctly.
+            // Lines already in the target's own script need no translation. The rest are translated as a block,
+            // but a block auto-detects as one language, so lines of another language come back unchanged. Those
+            // are gathered and translated again as their own block, a couple of passes covering lyrics that mix
+            // two foreign languages (for example Japanese and English).
             val candIdx = src.indices.filter { !inTargetScript(src[it], target) }
-            if (candIdx.isEmpty()) {
-                resolved = List(src.size) { "" }
-                reliable = true
-            } else {
-                val candSrc = candIdx.map { src[it] }
-                val batch = batchTranslate(candSrc, target) ?: return null
-                val res = MutableList(src.size) { "" }
-                if (base(batch.first) != base(target)) {
-                    candIdx.forEachIndexed { j, idx ->
-                        val t = batch.second.getOrElse(j) { "" }
-                        res[idx] = if (sameText(src[idx], t)) "" else t
-                    }
-                    reliable = true
-                } else {
-                    // The foreign lines still read as the target language: resolve each on its own.
-                    val pass = perLineTranslate(candSrc, target)
-                    reliable = pass.second
-                    candIdx.forEachIndexed { j, idx -> res[idx] = pass.first.getOrElse(j) { "" } }
+            val res = MutableList(src.size) { "" }
+            var ok = true
+            var remaining: List<Int> = candIdx
+            var pass = 0
+            while (remaining.isNotEmpty() && pass < 3) {
+                pass++
+                val batch = batchTranslate(remaining.map { src[it] }, target)
+                if (batch == null) {
+                    ok = false
+                    break
                 }
-                resolved = res
+                val next = ArrayList<Int>()
+                remaining.forEachIndexed { j, idx ->
+                    val t = batch.second.getOrElse(j) { "" }
+                    if (sameText(src[idx], t)) next.add(idx) else res[idx] = t
+                }
+                if (next.size == remaining.size) break
+                remaining = next
             }
+            resolved = res
+            reliable = ok
         } catch (e: Throwable) {
             TrackLog.w("Lyrics", "translate failed", e)
             return null
@@ -89,7 +91,7 @@ object LyricsTranslator {
         val md = MessageDigest.getInstance("SHA-1")
         val hash = md.digest(texts.joinToString("\n").toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        return "$hash.$target.t5"
+        return "$hash.$target.t7"
     }
 
     private fun readDisk(file: File, count: Int): List<String>? {
@@ -164,40 +166,6 @@ object LyricsTranslator {
             "ru" -> !hasLatin && line.any { it in '\u0400'..'\u04ff' }
             else -> false
         }
-    }
-
-    // Translates one line at a time so each line's own language decides whether it needs a translation.
-    // Returns the lines and whether the pass finished without network failures (safe to cache).
-    private fun perLineTranslate(src: List<String>, target: String): Pair<List<String>, Boolean> {
-        val out = ArrayList<String>(src.size)
-        var reliable = true
-        var fails = 0
-        for (line in src) {
-            if (inTargetScript(line, target)) {
-                out.add(""); continue
-            }
-            var root = call(line, target)
-            if (root == null) {
-                try {
-                    Thread.sleep(150)
-                } catch (ignored: InterruptedException) {
-                }
-                root = call(line, target)
-            }
-            if (root == null) {
-                out.add(""); reliable = false
-                if (++fails >= 4) {
-                    while (out.size < src.size) out.add("")
-                    break
-                }
-                continue
-            }
-            fails = 0
-            val tr = translationOf(root).trim()
-            val keep = !(base(detected(root)) == base(target) || sameText(line, tr))
-            out.add(if (keep) tr else "")
-        }
-        return out to reliable
     }
 
     private fun call(q: String, target: String): JsonArray? {
