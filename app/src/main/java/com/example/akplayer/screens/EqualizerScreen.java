@@ -145,6 +145,7 @@ public final class EqualizerScreen extends Screen {
                 try {
                     if (eqService == null)
                         throw new IllegalStateException("System EQ is disconnected");
+                    if (on) host.askNotifications();
                     eqService.setEqEnabled(on);
                     if (equalizer.getEnabled() != on) {
                         com.example.akplayer.ui.Toasts.show(activity, "Device EQ could not be changed", Toast.LENGTH_SHORT);

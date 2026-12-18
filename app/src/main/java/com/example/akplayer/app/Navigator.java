@@ -47,7 +47,7 @@ public final class Navigator {
     private LinearLayout root, navigation;
     private FrameLayout screen;
     private int screenToken, navInset;
-    private boolean full, homeScreen, externalScreen, eqScreen, ampScreen, resumedOnce;
+    private boolean full, homeScreen, externalScreen, eqScreen, ampScreen, resumedOnce, freshHome;
     private LibraryScreen library;
     private PlayerScreen player;
     private ExternalScreen external;
@@ -100,6 +100,10 @@ public final class Navigator {
         saveScroll();
         screenToken++;
         shownKey = scrollKey(currentScreen);
+        if (freshHome) {
+            scrollPositions.remove(shownKey);
+            host.shelves.resetScroll();
+        }
         restoreScroll(shownKey, screenToken);
         homeScreen = false;
         host.mini.reset();
@@ -112,7 +116,7 @@ public final class Navigator {
         navigation = ui.row();
         navigation.setBackgroundColor(Palette.NAV);
         navigation.setGravity(Gravity.TOP);
-        ui.weighted(navigation, ui.icon("home", true, () -> showCategory("HOME"), "Home"));
+        ui.weighted(navigation, ui.icon("home", true, this::goHome, "Home"));
         ui.weighted(navigation, ui.icon("back", true, this::back, "Back"));
         for (int i = 0; i < navigation.getChildCount(); i++) {
             LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) navigation.getChildAt(i).getLayoutParams();
@@ -267,6 +271,32 @@ public final class Navigator {
     public void showCategory(String category) {
         library.setCategory(category);
         library.show();
+    }
+
+    // The Home button opens Home afresh: at the top with every section back at its start.
+    public void goHome() {
+        AbsListView list = homeScreen && !full && currentScreen == library && library.category().equals("HOME") ? mainList(root) : null;
+        if (list != null) {
+            // Already on Home: glide smoothly back to the top and slide each section to its start.
+            host.shelves.resetScroll();
+            scrollPositions.remove(scrollKey(currentScreen));
+            slideSectionsToStart(list);
+            if (list instanceof ListView) ((ListView) list).smoothScrollToPositionFromTop(0, 0, 260);
+            else list.smoothScrollToPosition(0);
+            AbsListView settled = list;
+            host.handler.postDelayed(() -> slideSectionsToStart(settled), 300);
+            return;
+        }
+        freshHome = true;
+        showCategory("HOME");
+        freshHome = false;
+    }
+
+    private void slideSectionsToStart(AbsListView list) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (child instanceof android.widget.HorizontalScrollView) ((android.widget.HorizontalScrollView) child).smoothScrollTo(0, 0);
+        }
     }
 
     public void showPlayer() {

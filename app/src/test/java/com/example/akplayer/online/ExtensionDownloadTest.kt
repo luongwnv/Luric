@@ -51,6 +51,23 @@ class ExtensionDownloadTest {
     }
 
     @Test
+    fun defaultQualityStaysWithinTheAudioQualitySetting() {
+        val bare = JsonObject(emptyMap())
+        assertEquals("HI_RES_LOSSLESS", ExtensionManager.defaultScriptQuality(bare, 999))
+        assertEquals("LOW", ExtensionManager.defaultScriptQuality(bare, 128))
+        assertEquals("LOW", ExtensionManager.defaultScriptQuality(bare, 64))
+        val options = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"qualityOptions":[{"id":"lossless"},{"id":"high"},{"id":"normal"},{"id":"low"}]}"""
+        ).jsonObject
+        assertEquals("normal", ExtensionManager.defaultScriptQuality(options, 128))
+        assertEquals("low", ExtensionManager.defaultScriptQuality(options, 64))
+        val lossyOnly = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"qualityOptions":[{"id":"HIGH"}]}"""
+        ).jsonObject
+        assertEquals("HIGH", ExtensionManager.defaultScriptQuality(lossyOnly, 64))
+    }
+
+    @Test
     fun onlyTheExtensionsOwnPrefixIsStripped() {
         assertEquals("69449730", ExtensionManager.bareTrackId("tidal-web", "tidal:69449730"))
         assertEquals("69449730", ExtensionManager.bareTrackId("tidal-web", "69449730"))

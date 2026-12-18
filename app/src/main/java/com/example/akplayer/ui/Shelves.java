@@ -21,11 +21,22 @@ public final class Shelves {
     private final Ui ui;
     private final ImageLoader images;
     private final Consumer<Song> options;
+    // Keeps each section's horizontal scroll across screen rebuilds, keyed by the section's identity.
+    private final java.util.Map<Integer, Integer> hScroll = new java.util.LinkedHashMap<Integer, Integer>() {
+        protected boolean removeEldestEntry(java.util.Map.Entry<Integer, Integer> e) {
+            return size() > 64;
+        }
+    };
 
     public Shelves(Ui ui, ImageLoader images, Consumer<Song> options) {
         this.ui = ui;
         this.images = images;
         this.options = options;
+    }
+
+    /** Forgets every section's horizontal scroll, so the next build starts each one at its start. */
+    public void resetScroll() {
+        hScroll.clear();
     }
 
     public View rowGrid(Section section, Runnable[] clicks) {
@@ -37,7 +48,7 @@ public final class Shelves {
         int colWidth = ui.context().getResources().getDisplayMetrics().widthPixels - ui.dp(64);
         LinearLayout[] col = {null};
         scroll.addView(strip);
-        grow(scroll, strip, section.items.size(), 8, i -> {
+        grow(scroll, strip, section.items.size(), 8, System.identityHashCode(section), i -> {
             if (i % 4 == 0) {
                 col[0] = ui.column();
                 strip.addView(col[0], new LinearLayout.LayoutParams(colWidth, -2));
@@ -84,7 +95,7 @@ public final class Shelves {
         strip.setGravity(Gravity.TOP);
         strip.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(8));
         scroll.addView(strip);
-        grow(scroll, strip, section.items.size(), 6, i -> ui.add(strip, tile(section.items.get(i), clicks[i]), 136, -2));
+        grow(scroll, strip, section.items.size(), 6, System.identityHashCode(section), i -> ui.add(strip, tile(section.items.get(i), clicks[i]), 136, -2));
         swipe(scroll, 0);
         scroll.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
         return scroll;
@@ -119,7 +130,7 @@ public final class Shelves {
     }
 
     // Builds the first batch now and the rest as the strip is swiped toward its end.
-    private void grow(HorizontalScrollView scroll, LinearLayout strip, int total, int batch, java.util.function.IntConsumer add) {
+    private void grow(HorizontalScrollView scroll, LinearLayout strip, int total, int batch, int key, java.util.function.IntConsumer add) {
         int[] built = {0};
         Runnable more = () -> {
             int end = Math.min(total, built[0] + batch);
@@ -127,8 +138,20 @@ public final class Shelves {
         };
         more.run();
         scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            hScroll.put(key, x);
             if (built[0] < total && x + v.getWidth() * 2 >= strip.getWidth()) more.run();
         });
+        Integer saved = hScroll.get(key);
+        if (saved != null && saved > 0) {
+            while (built[0] < total) more.run();
+            strip.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                    if (strip.getWidth() <= 0) return;
+                    strip.removeOnLayoutChangeListener(this);
+                    scroll.scrollTo(saved, 0);
+                }
+            });
+        }
     }
 
     public View sectionHeader(String title, String action, Runnable click) {

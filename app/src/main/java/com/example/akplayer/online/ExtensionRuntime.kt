@@ -64,6 +64,7 @@ internal object ExtensionRuntime {
         val sessionId: String = "",
         val sessionSecret: String = "",
         val expiresAt: String = "",
+        val issuedAt: String = "",
     )
 
     private data class SignedSessionAttempt(
@@ -726,7 +727,7 @@ internal object ExtensionRuntime {
                 val sessionId = data.value("session_id") ?: error("Session grant response omitted session ID")
                 val secret = data.value("session_secret") ?: error("Session grant response omitted secret")
                 val expires = data.value("expires_at") ?: error("Session grant response omitted expiry")
-                saveSignedSession(runtime, config, current.copy(sessionId = sessionId, sessionSecret = secret, expiresAt = expires))
+                saveSignedSession(runtime, config, current.copy(sessionId = sessionId, sessionSecret = secret, expiresAt = expires, issuedAt = nowInstant()))
                 pendingGrants.remove(extensionId)
                 pendingAuthUrls.remove(extensionId)
                 openedAuthUrls.remove(extensionId)
@@ -773,6 +774,7 @@ internal object ExtensionRuntime {
             saved?.value("session_id").orEmpty(),
             saved?.value("session_secret").orEmpty(),
             saved?.value("expires_at").orEmpty(),
+            saved?.value("issued_at").orEmpty(),
         ).also { if (saved?.value("install_id") != installId) saveSignedSession(runtime, config, it) }
     }
 
@@ -783,6 +785,7 @@ internal object ExtensionRuntime {
             "session_id" to JsonPrimitive(value.sessionId),
             "session_secret" to JsonPrimitive(value.sessionSecret),
             "expires_at" to JsonPrimitive(value.expiresAt),
+            "issued_at" to JsonPrimitive(value.issuedAt),
         )).toString()
         check(runtime.storage.edit().putString(signedStorageKey(config), encoded).commit()) { "Could not persist signed session" }
     }
@@ -812,7 +815,7 @@ internal object ExtensionRuntime {
         val secret = data.value("session_secret").orEmpty()
         val expires = data.value("expires_at").orEmpty()
         if (id.isNotBlank() && secret.isNotBlank() && expires.isNotBlank()) {
-            val next = current.copy(sessionId = id, sessionSecret = secret, expiresAt = expires)
+            val next = current.copy(sessionId = id, sessionSecret = secret, expiresAt = expires, issuedAt = nowInstant())
             saveSignedSession(runtime, config, next)
             return@runCatching SignedSessionAttempt(record = next)
         }
@@ -847,18 +850,32 @@ internal object ExtensionRuntime {
         JsonObject(mapOf("ok" to JsonPrimitive(false), "error" to JsonPrimitive(attempt.error ?: "Signed session is unavailable"))).toString()
     }
 
+    private fun nowInstant(): String = java.time.Instant.now().toString()
+
+    private fun shouldRenewSignedSession(current: SignedSessionRecord): Boolean {
+        val expiry = runCatching { java.time.Instant.parse(current.expiresAt).toEpochMilli() }.getOrNull() ?: return false
+        val now = System.currentTimeMillis()
+        // Always renew in the final hour, the floor that also covers sessions saved before issuedAt existed.
+        if (expiry - now <= 60 * 60 * 1000L) return true
+        val issued = runCatching { java.time.Instant.parse(current.issuedAt).toEpochMilli() }.getOrNull() ?: return false
+        if (issued >= expiry) return false
+        // Past the halfway point of this session's lifetime: renew now, while a valid session can still sign the request.
+        return now - issued >= (expiry - issued) / 2
+    }
+
     private fun refreshSignedSessionIfNeeded(runtime: Runtime, config: SignedSessionConfig, current: SignedSessionRecord): SignedSessionRecord {
         val refresh = config.endpoints["refresh"] ?: return current
-        val expiry = runCatching { java.time.Instant.parse(current.expiresAt).toEpochMilli() }.getOrNull() ?: return current
-        if (expiry - System.currentTimeMillis() > 60 * 60 * 1000L) return current
+        if (!shouldRenewSignedSession(current)) return current
         val body = buildJsonObject { put("install_id", JsonPrimitive(current.installId)) }.toString()
         val response = runCatching { signedRequest(runtime, config, current, "POST", refresh, body, emptyMap()) }.getOrNull() ?: return current
         if (response.long("statusCode")?.toInt() !in 200..299) return current
         val data = runCatching { json.parseToJsonElement(response.value("body").orEmpty()) as? JsonObject }.getOrNull() ?: return current
+        val renewedExpiry = data.value("expires_at")?.takeIf(String::isNotBlank)
         val next = current.copy(
             sessionId = data.value("session_id")?.takeIf(String::isNotBlank) ?: current.sessionId,
             sessionSecret = data.value("session_secret")?.takeIf(String::isNotBlank) ?: current.sessionSecret,
-            expiresAt = data.value("expires_at")?.takeIf(String::isNotBlank) ?: current.expiresAt,
+            expiresAt = renewedExpiry ?: current.expiresAt,
+            issuedAt = if (renewedExpiry != null) nowInstant() else current.issuedAt,
         )
         if (next != current) saveSignedSession(runtime, config, next)
         return next

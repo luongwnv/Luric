@@ -92,6 +92,7 @@ public final class SongOptions extends HostComponent {
     public void showDownloadQualities(Song song) {
         LinearLayout page = host.drawers.page("Download quality", () -> show(song));
         qualityChoices(page, song, "Choose a quality", ExtensionManager.downloadQualities(song.videoId), null, id -> {
+            host.askNotifications();
             pb.download(java.util.Collections.singletonList(song), id);
             host.toast("Downloading " + song.title);
         });
@@ -102,6 +103,7 @@ public final class SongOptions extends HostComponent {
         for (Song s : songs)
             if (s.online() && !pb.isDownloaded(s)) (s.videoId.startsWith("ext:") ? extension : other).add(s);
         Consumer<String> start = id -> {
+            host.askNotifications();
             pb.download(other);
             pb.download(extension, id);
             host.toast("Downloading " + name);

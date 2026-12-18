@@ -426,6 +426,20 @@ object ExtensionManager {
         }
     }
 
+    private val tierKbps = linkedMapOf("HI_RES_LOSSLESS" to 9216, "LOSSLESS" to 1411, "HIGH" to 320, "NORMAL" to 128, "LOW" to 96)
+
+    // The best tier within the audio quality setting, so Normal and Low do not pull lossless files.
+    internal fun defaultScriptQuality(manifest: JsonObject, maxKbps: Int): String {
+        if (maxKbps >= 900) return "HI_RES_LOSSLESS"
+        val offered = (manifest["qualityOptions"] as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonObject)?.value("id")?.takeIf { id -> id.isNotBlank() } }
+            .associateBy { it.uppercase() }
+        val tiers = if (offered.isEmpty()) tierKbps.keys.filter { it != "NORMAL" }.associateWith { it }
+        else tierKbps.keys.filter { it in offered }.associateWith { offered.getValue(it) }
+        val pick = tiers.keys.firstOrNull { tierKbps.getValue(it) <= maxKbps } ?: tiers.keys.lastOrNull()
+        return pick?.let { tiers.getValue(it) } ?: "LOW"
+    }
+
     class TrackQualities(val label: String, val available: Set<String>)
 
     private val trackQualities = java.util.concurrent.ConcurrentHashMap<String, TrackQualities>()
@@ -681,8 +695,7 @@ object ExtensionManager {
                 if (!extension.scriptPackage && config == null) continue
                 val root: JsonElement = if (extension.scriptPackage) {
                     val trackId = custom?.takeIf { it.first == extension.id }?.second
-                    val quality = qualityId?.takeIf { it.isNotBlank() }
-                        ?: if (maxKbps >= 900) "HI_RES_LOSSLESS" else "LOSSLESS"
+                    val quality = qualityId?.takeIf { it.isNotBlank() } ?: defaultScriptQuality(extension.manifest, maxKbps)
                     val lane = if (onProgress == null) "stream" else "download"
                     val track = trackId?.let { bareTrackId(extension.id, it) } ?: "${title.orEmpty()}|${artist.orEmpty()}"
                     sharedResolves.resolve("${extension.id}|$track|$quality", lane, onProgress) { progress ->

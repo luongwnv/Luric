@@ -99,6 +99,16 @@ public final class ScreenHost {
         com.example.akplayer.ui.Toasts.show(activity, s, Toast.LENGTH_SHORT);
     }
 
+    // Android 13+ hides download and equalizer notifications until the user allows them.
+    public void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        String permission = android.Manifest.permission.POST_NOTIFICATIONS;
+        if (activity.checkSelfPermission(permission) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            activity.requestPermissions(new String[]{permission}, NOTIFICATION_REQUEST);
+    }
+
+    public static final int NOTIFICATION_REQUEST = 8;
+
     public void cachedPage(String key, Callable<Page> load, Consumer<Page> render, Runnable loading, Consumer<Exception> failed) {
         cached(PageCache.page(key), PageCache.isFresh(key), load, v -> PageCache.putPage(key, v), render, loading, failed);
     }
