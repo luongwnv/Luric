@@ -256,6 +256,7 @@ public final class PlayerScreen extends Screen {
         LinearLayout d = host.drawers.open(s.title);
         host.drawers.item(d, lyrics.isVisible() ? "Hide lyrics" : "Show lyrics", lyrics::toggle);
         host.drawers.item(d, "Lyrics source  -  " + host.settings.lyricsLabel(host.settings.lyricsSource()), () -> host.settings.showLyricsSource(this::show));
+        host.drawers.item(d, "Translate lyrics  -  " + host.settings.translateLabel(host.settings.translateLang()), () -> host.settings.showTranslate(lyrics::refreshTranslation));
         host.drawers.item(d, "Start radio", () -> pb.startRadio(s));
         host.drawers.item(d, "Add to playlist", () -> host.playlists.addToPlaylist(java.util.Collections.singletonList(s)));
         host.songOptions.downloadItem(d, s);
@@ -268,6 +269,7 @@ public final class PlayerScreen extends Screen {
             host.drawers.item(d, "Go to album", () -> nav.openBrowse(s.albumBrowseId, null, s.album));
         if (s.online() && s.artistId != null)
             host.drawers.item(d, "Go to artist", () -> nav.openBrowse(s.artistId, null, s.artist));
+        host.songOptions.fileInfo(d, s);
     }
 
     public void updateProgress() {

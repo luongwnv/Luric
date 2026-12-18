@@ -14,6 +14,7 @@ import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.LyricLine;
 import com.example.akplayer.online.Lyrics;
 import com.example.akplayer.online.LyricsSource;
+import com.example.akplayer.online.LyricsTranslator;
 import com.example.akplayer.playback.OfflineExtras;
 import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.KaraokeText;
@@ -32,6 +33,11 @@ final class LyricsPanel extends HostComponent {
     private int lyricsIndex = -1;
     private boolean lyricsVisible;
     private android.animation.ValueAnimator lyricsScrollAnim;
+    private KaraokeText[] karaoke;
+    private View[] lineViews;
+    private java.util.List<String> translations;
+    private String translationKey;
+    private String translating;
 
     LyricsPanel(ScreenHost host) {
         super(host);
@@ -50,6 +56,8 @@ final class LyricsPanel extends HostComponent {
         lyricsLines = null;
         lyricsIndex = -1;
         lyricsVisible = false;
+        karaoke = null;
+        lineViews = null;
     }
 
     void attach(ImageView cover, FrameLayout progress, int side) {
@@ -121,6 +129,8 @@ final class LyricsPanel extends HostComponent {
     private void renderLyrics() {
         lyricsLines.removeAllViews();
         lyricsIndex = -1;
+        karaoke = null;
+        lineViews = null;
         if (lyricsScroll != null) lyricsScroll.scrollTo(0, 0);
         if (lyrics == null || lyrics.lines.isEmpty()) {
             TextView none = ui.text("No lyrics found for this song.", 18, Palette.PLAYER_DIM);
@@ -128,8 +138,17 @@ final class LyricsPanel extends HostComponent {
             ui.add(lyricsLines, none, -1, -2);
             return;
         }
+        String lang = host.prefs.getString("lyrics_translate_lang", "");
+        java.util.List<String> tr = lang.isEmpty() || translationKey == null
+                || !translationKey.equals(lyricsKey + "|" + lang) ? null : translations;
         int dim = (Palette.PLAYER_TEXT & 0x00ffffff) | 0x5c000000;
-        for (LyricLine line : lyrics.lines) {
+        int size = lyrics.lines.size();
+        karaoke = new KaraokeText[size];
+        lineViews = new View[size];
+        for (int li = 0; li < size; li++) {
+            LyricLine line = lyrics.lines.get(li);
+            LinearLayout group = ui.column();
+            group.setPadding(0, ui.dp(9), 0, ui.dp(9));
             KaraokeText t = new KaraokeText(activity, dim, Palette.WHITE, lyrics.synced);
             if (!lyrics.synced) t.setTextColor(Palette.PLAYER_TEXT);
             t.setText(line.text.isEmpty() ? "♪" : line.text);
@@ -137,14 +156,60 @@ final class LyricsPanel extends HostComponent {
             t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             t.setLineSpacing(ui.dp(2), 1f);
             t.setGravity(Gravity.CENTER);
-            t.setPadding(ui.dp(6), ui.dp(9), ui.dp(6), ui.dp(9));
-            if (lyrics.synced) t.setOnClickListener(v -> pb.seekTo(line.timeMs));
-            else t.setOnClickListener(v -> toggle());
-            ui.add(lyricsLines, t, -1, -2);
+            t.setPadding(ui.dp(6), 0, ui.dp(6), 0);
+            group.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            if (tr != null && li < tr.size() && !tr.get(li).isEmpty() && !line.text.isEmpty()) {
+                TextView sub = ui.text(tr.get(li), lyrics.synced ? 16 : 14, Palette.PLAYER_DIM);
+                sub.setGravity(Gravity.CENTER);
+                sub.setLineSpacing(ui.dp(1), 1f);
+                sub.setPadding(ui.dp(6), ui.dp(3), ui.dp(6), 0);
+                group.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+            }
+            if (lyrics.synced) group.setOnClickListener(v -> pb.seekTo(line.timeMs));
+            else group.setOnClickListener(v -> toggle());
+            karaoke[li] = t;
+            lineViews[li] = group;
+            ui.add(lyricsLines, group, -1, -2);
         }
+        if (!lang.isEmpty() && tr == null) startTranslate(lang);
         stopLyricsTick();
         lyricsJump = true;
         lyricsLines.post(this::lyricsFrame);
+    }
+
+    private void startTranslate(String lang) {
+        Lyrics current = lyrics;
+        String key = lyricsKey;
+        if (current == null || key == null) return;
+        String token = key + "|" + lang;
+        if (token.equals(translating)) return;
+        translating = token;
+        java.util.ArrayList<String> texts = new java.util.ArrayList<>(current.lines.size());
+        for (LyricLine l : current.lines) texts.add(l.text);
+        java.io.File cacheDir = LyricsTranslator.dir(activity.getFilesDir());
+        host.net.execute(() -> {
+            java.util.List<String> result = null;
+            try {
+                result = LyricsTranslator.translate(texts, lang, cacheDir);
+            } catch (Throwable e) {
+                android.util.Log.w("Crimson/Lyrics", "translate failed", e);
+            }
+            java.util.List<String> done = result;
+            host.handler.post(() -> {
+                if (!token.equals(translating)) return;
+                translating = null;
+                if (done == null) return;
+                if (!key.equals(lyricsKey)) return;
+                if (!lang.equals(host.prefs.getString("lyrics_translate_lang", ""))) return;
+                translations = done;
+                translationKey = token;
+                if (lyricsVisible && lyricsLines != null) renderLyrics();
+            });
+        });
+    }
+
+    void refreshTranslation() {
+        if (lyricsVisible && lyrics != null && lyricsLines != null) renderLyrics();
     }
 
     private void stopLyricsTick() {
@@ -174,19 +239,20 @@ final class LyricsPanel extends HostComponent {
     }
 
     private void lyricsFrame() {
-        if (!lyricsVisible || lyrics == null || !lyrics.synced || lyricsLines == null || lyricsScroll == null)
+        if (!lyricsVisible || lyrics == null || !lyrics.synced || lyricsLines == null || lyricsScroll == null
+                || karaoke == null || lineViews == null)
             return;
         long at = pb.position() + 120;
         int i = lyrics.indexAt(at);
-        int count = Math.min(lyrics.lines.size(), lyricsLines.getChildCount());
+        int count = karaoke.length;
         if (i != lyricsIndex) {
             if (lyricsIndex >= 0 && lyricsIndex < count)
-                ((KaraokeText) lyricsLines.getChildAt(lyricsIndex)).setActive(false, !lyricsJump);
+                karaoke[lyricsIndex].setActive(false, !lyricsJump);
             lyricsIndex = i;
             int y = 0;
             if (i >= 0 && i < count) {
-                View line = lyricsLines.getChildAt(i);
-                ((KaraokeText) line).setActive(true, !lyricsJump);
+                View line = lineViews[i];
+                karaoke[i].setActive(true, !lyricsJump);
                 y = Math.max(0, line.getTop() + line.getHeight() / 2 - lyricsScroll.getHeight() / 3);
             }
             scrollLyricsTo(y, lyricsJump);
@@ -196,7 +262,7 @@ final class LyricsPanel extends HostComponent {
             LyricLine line = lyrics.lines.get(i);
             long next = i + 1 < lyrics.lines.size() ? lyrics.lines.get(i + 1).timeMs : line.timeMs + 5000;
             long span = Math.max(400, Math.min(next - line.timeMs, line.text.length() * 85L + 700));
-            ((KaraokeText) lyricsLines.getChildAt(i)).setProgress(Math.min(1f, (at - line.timeMs) / (float) span));
+            karaoke[i].setProgress(Math.min(1f, (at - line.timeMs) / (float) span));
         }
         if (pb.isPlaying()) lyricsScroll.postOnAnimation(lyricsTick);
     }

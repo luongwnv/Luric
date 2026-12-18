@@ -6,6 +6,7 @@ import com.example.akplayer.online.Http;
 import com.example.akplayer.online.LyricLine;
 import com.example.akplayer.online.Lyrics;
 import com.example.akplayer.online.LyricsSource;
+import com.example.akplayer.online.LyricsTranslator;
 import com.example.akplayer.online.YouTube;
 
 import org.json.JSONArray;
@@ -52,12 +53,30 @@ public final class OfflineExtras {
 
     static void save(Context context, Song s) {
         if (artFile(context, s.videoId) == null) saveArt(context, s);
+        Lyrics lyrics = null;
         if (!lyricsFile(context, s.videoId).exists()) {
             try {
-                Lyrics l = LyricsSource.find(s.videoId, s.title, s.artist, s.duration, LyricsSource.AUTO);
-                saveLyrics(context, s.videoId, l != null ? l : new Lyrics(new ArrayList<>(), false, null), LyricsSource.AUTO);
+                lyrics = LyricsSource.find(s.videoId, s.title, s.artist, s.duration, LyricsSource.AUTO);
+                saveLyrics(context, s.videoId, lyrics != null ? lyrics : new Lyrics(new ArrayList<>(), false, null), LyricsSource.AUTO);
             } catch (Exception ignored) {
             }
+        } else {
+            lyrics = lyrics(context, s.videoId);
+        }
+        pretranslate(context, lyrics);
+    }
+
+    // When the song is saved for offline and a translation language is on, translate now so it works offline later.
+    private static void pretranslate(Context context, Lyrics lyrics) {
+        if (lyrics == null || lyrics.lines.isEmpty()) return;
+        String lang = context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                .getString("lyrics_translate_lang", "");
+        if (lang == null || lang.isEmpty()) return;
+        ArrayList<String> texts = new ArrayList<>(lyrics.lines.size());
+        for (LyricLine line : lyrics.lines) texts.add(line.text);
+        try {
+            LyricsTranslator.translate(texts, lang, LyricsTranslator.dir(context.getFilesDir()));
+        } catch (Throwable ignored) {
         }
     }
 

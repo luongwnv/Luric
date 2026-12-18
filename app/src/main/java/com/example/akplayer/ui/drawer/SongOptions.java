@@ -43,7 +43,11 @@ public final class SongOptions extends HostComponent {
         if (pb.isDownloaded(s)) fileInfo(drawer, s);
     }
 
-    private void fileInfo(LinearLayout drawer, Song s) {
+    public void fileInfo(LinearLayout drawer, Song s) {
+        if (!pb.isDownloaded(s)) {
+            streamInfo(drawer, s);
+            return;
+        }
         ui.divider(drawer);
         android.widget.TextView title = ui.text("FILE INFO", 12, com.example.akplayer.ui.Palette.MUTED);
         title.setLetterSpacing(.12f);
@@ -64,6 +68,25 @@ public final class SongOptions extends HostComponent {
             }
         };
         fill.run();
+    }
+
+    // The current online song has no local file; show what the player reports it is decoding right now.
+    private void streamInfo(LinearLayout drawer, Song s) {
+        if (!s.online() || pb.currentSong() == null || !s.key().equals(pb.currentSong().key())) return;
+        String label = pb.sourceLabel();
+        if (label == null || label.isEmpty() || "LOADING".equals(label) || "ERROR".equals(label)) return;
+        ui.divider(drawer);
+        android.widget.TextView title = ui.text("NOW PLAYING", 12, com.example.akplayer.ui.Palette.MUTED);
+        title.setLetterSpacing(.12f);
+        title.setPadding(ui.dp(24), ui.dp(10), ui.dp(24), ui.dp(6));
+        drawer.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout info = new LinearLayout(ui.context());
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(0, 0, 0, ui.dp(4));
+        drawer.addView(info, new LinearLayout.LayoutParams(-1, -2));
+        String[] parts = label.split("  -  ", 2);
+        infoRow(info, "Quality", parts[0]);
+        if (parts.length > 1) infoRow(info, "Format", parts[1]);
     }
 
     private void infoRow(LinearLayout parent, String label, String value) {

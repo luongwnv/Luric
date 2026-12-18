@@ -50,6 +50,7 @@ public final class SettingsDrawer extends HostComponent {
                 {"OFF", "Off", "Plays every song exactly as recorded"}}, pb.skipSilence() ? "ON" : "OFF", v -> pb.setSkipSilence("ON".equals(v)), null));
         String ls = lyricsSource();
         settingRow(list, "Lyrics source", lyricsLabel(ls), () -> optionsPage("LYRICS SOURCE", lyricsOptions(), ls, this::setLyricsSource, "Songs on your device always use LRCLIB."));
+        settingRow(list, "Translate lyrics", translateLabel(translateLang()), () -> optionsPage("TRANSLATE LYRICS", TRANSLATE_LANGS, translateLang(), this::setTranslateLang, "Shows a translation under each line. Needs a connection; results are cached per song."));
         settingRow(list, "Extensions", ExtensionManager.installed().size() + " installed", host.extensions::show);
         long usedMb = pb.cacheUsedBytes() / (1024 * 1024);
         settingRow(list, "Song cache", usedMb + " MB of 1024 MB used", () -> {
@@ -76,6 +77,52 @@ public final class SettingsDrawer extends HostComponent {
 
     private void setLyricsSource(String source) {
         host.prefs.edit().putString("lyrics_source", source).apply();
+    }
+
+    public static final String[][] TRANSLATE_LANGS = {
+            {"", "Off", "Show the original lyrics only"},
+            {"vi", "Tiếng Việt", "Vietnamese"},
+            {"en", "English", "English"},
+            {"zh-CN", "中文 (简体)", "Chinese, Simplified"},
+            {"zh-TW", "中文 (繁體)", "Chinese, Traditional"},
+            {"ja", "日本語", "Japanese"},
+            {"ko", "한국어", "Korean"},
+            {"fr", "Français", "French"},
+            {"es", "Español", "Spanish"},
+            {"de", "Deutsch", "German"},
+            {"ru", "Русский", "Russian"},
+            {"th", "ไทย", "Thai"}};
+
+    public String translateLang() {
+        return host.prefs.getString("lyrics_translate_lang", "");
+    }
+
+    public String translateLast() {
+        return host.prefs.getString("lyrics_translate_last", "vi");
+    }
+
+    private void setTranslateLang(String lang) {
+        host.prefs.edit().putString("lyrics_translate_lang", lang).apply();
+        if (!lang.isEmpty()) host.prefs.edit().putString("lyrics_translate_last", lang).apply();
+    }
+
+    public void setTranslate(String lang) {
+        setTranslateLang(lang);
+    }
+
+    public String translateLabel(String lang) {
+        for (String[] o : TRANSLATE_LANGS) if (o[0].equals(lang)) return o[1];
+        return "Off";
+    }
+
+    public void showTranslate(Runnable after) {
+        LinearLayout page = host.drawers.open("TRANSLATE LYRICS");
+        String current = translateLang();
+        for (String[] o : TRANSLATE_LANGS)
+            optionRow(page, o[1], o[2], o[0].equals(current), () -> {
+                setTranslateLang(o[0]);
+                host.drawers.close(after);
+            });
     }
 
     public String lyricsLabel(String source) {
