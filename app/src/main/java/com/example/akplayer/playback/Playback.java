@@ -66,6 +66,9 @@ public final class Playback {
 
     public final ArrayList<Song> queue = new ArrayList<>();
     public int current = -1;
+    // A session restored from last run: the song to resume and where in it, consumed by the first play.
+    private long restoreSeekMs;
+    private String restoreKey;
     public static final int REPEAT_OFF = 0, REPEAT_ALL = 1, REPEAT_ONE = 2;
     public boolean shuffle, radio;
     public int repeatMode;
@@ -154,6 +157,7 @@ public final class Playback {
         StreamResolver.setAacOnly(prefs.getBoolean("aac_only", false));
         for (String id : prefs.getStringSet("aac_tracks", new java.util.HashSet<>()))
             StreamResolver.useAac(id);
+        restoreSession();
         long startedAt = System.currentTimeMillis();
         downloader.execute(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
@@ -161,6 +165,43 @@ public final class Playback {
             for (Song s : store.downloads())
                 if (!OfflineExtras.complete(context, s)) OfflineExtras.save(context, s);
         });
+    }
+
+    /** Remembers the queue, the current song and where it is, so the next launch can resume it. */
+    public void saveSession() {
+        if (queue.isEmpty() || current < 0 || current >= queue.size()) {
+            prefs.edit().remove("session_queue").remove("session_current").remove("session_pos").remove("session_radio").apply();
+            return;
+        }
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (Song s : queue) arr.put(s.toJson());
+            prefs.edit()
+                    .putString("session_queue", arr.toString())
+                    .putInt("session_current", current)
+                    .putLong("session_pos", position())
+                    .putBoolean("session_radio", radio)
+                    .apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void restoreSession() {
+        String saved = prefs.getString("session_queue", null);
+        if (saved == null) return;
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(saved);
+            ArrayList<Song> restored = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) restored.add(Song.fromJson(arr.getJSONObject(i)));
+            int idx = prefs.getInt("session_current", -1);
+            if (restored.isEmpty() || idx < 0 || idx >= restored.size()) return;
+            queue.addAll(restored);
+            current = idx;
+            radio = prefs.getBoolean("session_radio", false);
+            restoreSeekMs = Math.max(0, prefs.getLong("session_pos", 0));
+            restoreKey = queue.get(current).key();
+        } catch (Exception ignored) {
+        }
     }
 
     private String cacheKey(String videoId) {
@@ -495,6 +536,7 @@ public final class Playback {
         startService();
         kickWatch();
         changed();
+        saveSession();
     }
 
     private final class Fader implements Runnable {
@@ -683,7 +725,11 @@ public final class Playback {
             localReady = false;
         }
         ExoPlayer player = exo();
-        player.setMediaSource(source(s));
+        long startAt = restoreSeekMs > 0 && restoreKey != null && restoreKey.equals(s.key()) ? restoreSeekMs : 0;
+        restoreSeekMs = 0;
+        restoreKey = null;
+        if (startAt > 0) player.setMediaSource(source(s), startAt);
+        else player.setMediaSource(source(s));
         applyVolume();
         player.prepare();
         boolean hold = holding();
@@ -836,6 +882,7 @@ public final class Playback {
             }
         }
         changed();
+        saveSession();
     }
 
     // FiiO's PCM-to-DSD mode hisses on silence and fades, so there a pause stops the output outright, as before.
@@ -878,6 +925,9 @@ public final class Playback {
             if (exo != null) {
                 if (exo.getPlaybackState() == Player.STATE_IDLE) exo.prepare();
                 exo.play();
+            } else if (currentSong() != null) {
+                // A session restored at startup has nothing prepared yet: start the current song (from its saved spot).
+                play(current);
             }
         } else if (local != null && localReady) {
             try {
@@ -928,7 +978,7 @@ public final class Playback {
     }
 
     public long position() {
-        if (onExo()) return exo == null ? 0 : Math.max(0, exo.getCurrentPosition());
+        if (onExo()) return exo == null ? restoreSeekMs : Math.max(0, exo.getCurrentPosition());
         try {
             return local != null && localReady ? local.getCurrentPosition() : 0;
         } catch (IllegalStateException e) {

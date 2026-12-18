@@ -72,6 +72,12 @@ public class MainActivity extends Activity implements Playback.Listener {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        host.pb.saveSession();
+    }
+
+    @Override
     public void onBackPressed() {
         nav.back();
     }
