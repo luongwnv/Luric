@@ -47,11 +47,11 @@ public final class SongOptions extends HostComponent {
         ui.divider(drawer);
         android.widget.TextView title = ui.text("FILE INFO", 12, com.example.akplayer.ui.Palette.MUTED);
         title.setLetterSpacing(.12f);
-        title.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(6));
+        title.setPadding(ui.dp(24), ui.dp(10), ui.dp(24), ui.dp(6));
         drawer.addView(title, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout info = new LinearLayout(ui.context());
         info.setOrientation(LinearLayout.VERTICAL);
-        info.setPadding(0, 0, 0, ui.dp(14));
+        info.setPadding(0, 0, 0, ui.dp(4));
         drawer.addView(info, new LinearLayout.LayoutParams(-1, -2));
         infoRow(info, "Reading file...", "");
         Runnable fill = new Runnable() {

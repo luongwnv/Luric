@@ -409,6 +409,7 @@ public final class Navigator {
     public void onPlaybackChanged() {
         if (activity.isDestroyed()) return;
         host.hero.update();
+        com.example.akplayer.ui.Rows.nowPlaying(pb.currentSong(), pb::isPlaying);
         if (homeScreen && !full) library.onDownloadsChanged();
         Song s = pb.currentSong();
         player.reportError();

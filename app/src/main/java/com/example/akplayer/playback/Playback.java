@@ -967,7 +967,7 @@ public final class Playback {
         java.util.regex.Matcher m = KBPS.matcher(stream.getLabel());
         int kbps = m.find() ? Integer.parseInt(m.group(1)) : 0;
         String tier = kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : kbps > 0 ? "LOW" : "HIGH";
-        return withFormat((shown.codec != null ? shown.codec : shown.lossless ? "LOSSLESS" : tier) + (kbps > 0 ? " " + kbps + "K" : ""), shown.format);
+        return withFormat((shown.codec != null ? shown.codec : shown.lossless ? losslessTier(shown.bits, shown.rate) : tier) + (kbps > 0 ? " " + kbps + "K" : ""), shown.format);
     }
 
     private static final java.util.regex.Pattern KBPS = java.util.regex.Pattern.compile("(\\d+)K");
@@ -978,12 +978,20 @@ public final class Playback {
         final boolean lossless;
         final String format;
         final String codec;
+        final int bits, rate;
 
-        Shown(boolean lossless, String format, String codec) {
+        Shown(boolean lossless, String format, String codec, int bits, int rate) {
             this.lossless = lossless;
             this.format = format;
             this.codec = codec;
+            this.bits = bits;
+            this.rate = rate;
         }
+    }
+
+    // Same rule as the Hi-Res badge on downloads.
+    private static String losslessTier(int bits, int rate) {
+        return bits > 16 || rate > 48000 ? "HI-RES" : "LOSSLESS";
     }
 
     private static String surroundCodec(String mime) {
@@ -1020,12 +1028,16 @@ public final class Playback {
         if (f == null || f.sampleMimeType == null) return shownFormats.get(s.videoId);
         int bits = HiResAudio.sourceBits(f);
         if (bits == 0) bits = encodingBits(f.pcmEncoding);
+        if (bits == 0 && s.online()) {
+            DownloadProbe.Info info = downloadInfos.get(s.videoId);
+            if (info != null) bits = info.bits;
+        }
         String format = bits > 0 && f.sampleRate > 0 ? formatLabel(bits, f.sampleRate) : outFormat;
         String m = f.sampleMimeType;
         String codec = surroundCodec(m);
         // A lossy surround stream has no bit depth; the decoder's float output would read as "32BIT".
         if (codec != null) format = (channelLabel(f.channelCount) + formatLabel(0, f.sampleRate)).trim();
-        Shown shown = new Shown(m.equals("audio/flac") || m.equals("audio/alac") || m.equals("audio/raw") || m.startsWith("audio/wav"), format, codec);
+        Shown shown = new Shown(m.equals("audio/flac") || m.equals("audio/alac") || m.equals("audio/raw") || m.startsWith("audio/wav"), format, codec, bits, f.sampleRate);
         shownFormats.put(s.videoId, shown);
         return shown;
     }
@@ -1085,7 +1097,7 @@ public final class Playback {
                 long durationUs = mf.containsKey(android.media.MediaFormat.KEY_DURATION) ? mf.getLong(android.media.MediaFormat.KEY_DURATION) : 0;
                 int kbps = fileKbps(uri, durationUs);
                 boolean lossless = mime.equals("audio/flac") || mime.equals("audio/raw") || mime.equals("audio/alac");
-                String tier = lossless ? "LOSSLESS" : kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : kbps > 0 ? "LOW" : "";
+                String tier = lossless ? losslessTier(bits, rate) : kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : kbps > 0 ? "LOW" : "";
                 if (kbps > 0) tier += " " + kbps + "K";
                 return withFormat(tier, formatLabel(bits, rate));
             }
@@ -1144,7 +1156,7 @@ public final class Playback {
             }
         }
         if (kbps == null || kbps <= 0) return "";
-        return (shown.codec != null ? shown.codec : shown.lossless ? "LOSSLESS" : kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : "LOW") + " " + kbps + "K";
+        return (shown.codec != null ? shown.codec : shown.lossless ? losslessTier(shown.bits, shown.rate) : kbps >= 120 ? "HIGH" : kbps >= 80 ? "NORMAL" : "LOW") + " " + kbps + "K";
     }
 
     // ---- ExoPlayer ------------------------------------------------------------
@@ -1152,8 +1164,8 @@ public final class Playback {
     private final androidx.media3.exoplayer.analytics.AnalyticsListener formatListener = new androidx.media3.exoplayer.analytics.AnalyticsListener() {
         @Override
         public void onAudioTrackInitialized(EventTime t, androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig c) {
-            // Float is only the output container; the label shows the source's depth.
-            outFormat = formatLabel(c.encoding == C.ENCODING_PCM_FLOAT ? 16 : encodingBits(c.encoding), c.sampleRate);
+            // Float is only the output container, so it says nothing about the source's depth.
+            outFormat = formatLabel(c.encoding == C.ENCODING_PCM_FLOAT ? 0 : encodingBits(c.encoding), c.sampleRate);
             changed();
         }
     };

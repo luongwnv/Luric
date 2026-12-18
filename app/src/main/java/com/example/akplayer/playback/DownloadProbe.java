@@ -51,7 +51,6 @@ public final class DownloadProbe {
             out.add(new String[]{"Format", codec.equals("DOLBY ATMOS") ? "Dolby Digital Plus" : pretty(codec)});
             if (bits > 0) out.add(new String[]{"Bit depth", bits + "-bit"});
             if (rate > 0) out.add(new String[]{"Sample rate", khz(rate).replace("KHZ", " kHz")});
-            if (channels > 0) out.add(new String[]{"Channels", channels == 1 ? "Mono" : channels == 2 ? "Stereo" : channels == 6 ? "5.1 surround" : channels == 8 ? "7.1 surround" : channels + " channels"});
             if (kbps > 0) out.add(new String[]{"Bitrate", String.format(Locale.US, "%,d kbps", kbps)});
             if (bytes > 0) out.add(new String[]{"File size", String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0)});
             return out;

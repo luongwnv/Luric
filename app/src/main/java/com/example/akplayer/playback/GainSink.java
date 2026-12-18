@@ -34,6 +34,7 @@ final class GainSink extends ForwardingAudioSink {
     private ByteBuffer pending, pendingOut, copy;
     private float user = 1f, volumeApplied = -1f;
     private int seed = 0x2545F491;
+    private StereoFold fold;
 
     GainSink(AudioSink sink) {
         super(sink);
@@ -162,6 +163,17 @@ final class GainSink extends ForwardingAudioSink {
         encoding = MimeTypes.AUDIO_RAW.equals(inputFormat.sampleMimeType) ? inputFormat.pcmEncoding : C.ENCODING_INVALID;
         channels = inputFormat.channelCount;
         rate = inputFormat.sampleRate;
+        fold = null;
+        if (StereoFold.handles(channels, encoding)) {
+            // Fold surround to stereo here, so headphones get a proper mix instead of the system's.
+            fold = new StereoFold(channels, encoding, config.outputChannelMapping);
+            channels = 2;
+            config = new AudioSinkConfig.Builder(inputFormat.buildUpon().setChannelCount(2).build())
+                    .setPreferredBufferSizeOverride(config.preferredBufferSizeOverride)
+                    .setTimeline(config.timeline)
+                    .setMediaPeriodId(config.mediaPeriodId)
+                    .build();
+        }
         pending = pendingOut = null;
         applied = null;
         closed = false;
@@ -188,8 +200,9 @@ final class GainSink extends ForwardingAudioSink {
             pendingOut = buffer;
             int frame = frameBytes();
             if (pcm() && frame > 0 && rate > 0) {
-                writtenUs = presentationTimeUs + (buffer.remaining() / frame) * 1_000_000L / rate;
-                pendingOut = scale(buffer);
+                ByteBuffer source = fold != null ? fold.fold(buffer) : buffer;
+                writtenUs = presentationTimeUs + (source.remaining() / frame) * 1_000_000L / rate;
+                pendingOut = scale(source);
             }
         }
         boolean done = super.handleBuffer(pendingOut, presentationTimeUs, encodedAccessUnitCount);

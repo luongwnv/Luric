@@ -102,7 +102,7 @@ public final class LibraryScreen extends Screen {
         LinearLayout tabrow = ui.row();
         tabrow.setPadding(ui.dp(12), 0, ui.dp(12), 0);
         TextView selectedTab = null;
-        for (String name : new String[]{"HOME", "LOCAL", "PLAYLISTS", "FAVORITES", "DOWNLOADS"}) {
+        for (String name : new String[]{"HOME", "DOWNLOADS", "PLAYLISTS", "FAVORITES", "LOCAL"}) {
             TextView t = ui.button(name, 14, () -> {
                 category = name;
                 query = "";

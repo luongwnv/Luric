@@ -33,6 +33,8 @@ public final class Rows extends BaseAdapter {
 
     private static final class Holder {
         ImageView art;
+        View shade;
+        PlayingBars bars;
         TextView title, sub;
         PlayerIcon badge;
         ImageView logo;
@@ -50,9 +52,23 @@ public final class Rows extends BaseAdapter {
     private final ImageLoader images;
     private final ArrayList<Row> items = new ArrayList<>();
 
+    private static final java.util.Set<Rows> live = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private static String playingKey;
+    private static java.util.function.BooleanSupplier playing = () -> false;
+
     public Rows(Ui ui, ImageLoader images) {
         this.ui = ui;
         this.images = images;
+        live.add(this);
+    }
+
+    /** Marks the song now playing in every list, redrawing them only when it changes. */
+    public static void nowPlaying(Song song, java.util.function.BooleanSupplier isPlaying) {
+        playing = isPlaying;
+        String key = song == null ? null : song.key();
+        if (java.util.Objects.equals(key, playingKey)) return;
+        playingKey = key;
+        for (Rows r : new ArrayList<>(live)) r.notifyDataSetChanged();
     }
 
     public void clear() {
@@ -107,6 +123,11 @@ public final class Rows extends BaseAdapter {
         h.sub.setText(r.sub);
         if (r.song != null) images.load(h.art, r.song, ui.dp(48));
         else images.loadUrl(h.art, r.art, ui.dp(48));
+        boolean now = r.song != null && playingKey != null && playingKey.equals(r.song.key());
+        h.shade.setVisibility(now ? View.VISIBLE : View.GONE);
+        h.bars.setVisibility(now ? View.VISIBLE : View.GONE);
+        h.title.setTextColor(now ? Palette.PLAYER_TEXT : Palette.WHITE);
+        h.title.setTypeface(null, now ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         String badge = badges == null || r.song == null ? null : badges.apply(r.song);
         int logo = badge == null ? 0 : badge.equals("HI-RES") ? com.example.akplayer.R.drawable.q_hires
                 : badge.equals("LOSSLESS") ? com.example.akplayer.R.drawable.q_lossless
@@ -180,7 +201,17 @@ public final class Rows extends BaseAdapter {
         h.art = new ImageView(ui.context());
         h.art.setBackground(ui.shape(0xff29282a, 2));
         h.art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        ui.add(r, h.art, 48, 48);
+        android.widget.FrameLayout artBox = new android.widget.FrameLayout(ui.context());
+        artBox.addView(h.art, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        h.shade = new View(ui.context());
+        h.shade.setBackgroundColor(0x99000000);
+        h.shade.setVisibility(View.GONE);
+        artBox.addView(h.shade, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        h.bars = new PlayingBars(ui.context(), Palette.WHITE, () -> playing.getAsBoolean());
+        h.bars.setContentDescription("Now playing");
+        h.bars.setVisibility(View.GONE);
+        artBox.addView(h.bars, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        ui.add(r, artBox, 48, 48);
         LinearLayout labels = ui.column();
         labels.setPadding(ui.dp(14), 0, 0, 0);
         h.title = ui.text("", 17, Palette.WHITE);
