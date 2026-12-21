@@ -36,6 +36,8 @@ object ExtensionManager {
     private const val STORE = "extension_store"
     private const val REPOSITORIES = "repositories"
     private const val INSTALLED = "installed"
+    private const val CATALOG_CACHE = "catalog_cache"
+    private const val CATALOG_CACHE_TIME = "catalog_cache_time"
     private const val SEARCH_PROVIDER = "search_provider"
     private const val ALL_SEARCH_PROVIDERS = "all"
     private const val DEFAULT_SEARCH_PROVIDER = "default"
@@ -184,7 +186,50 @@ object ExtensionManager {
                 Log.w(TAG, "Could not read extension repository ${repo.url}", e)
             }
         }
-        return out.values.toList()
+        return out.values.toList().also { if (it.isNotEmpty()) saveCatalogCache(it) }
+    }
+
+    @JvmStatic
+    fun cachedCatalog(): List<CatalogEntry> = readArray(CATALOG_CACHE).mapNotNull { item ->
+        val o = item as? JsonObject ?: return@mapNotNull null
+        val id = o.value("id") ?: return@mapNotNull null
+        CatalogEntry(
+            id = id,
+            name = o.value("name") ?: id,
+            version = o.value("version") ?: "1.0.0",
+            description = o.value("description") ?: "",
+            repoUrl = o.value("repoUrl") ?: "",
+            manifestUrl = o.value("manifestUrl"),
+            sha256 = o.value("sha256"),
+            inlineManifest = o["inlineManifest"] as? JsonObject,
+            scriptPackage = (o["scriptPackage"] as? JsonPrimitive)?.booleanOrNull ?: false,
+            supported = (o["supported"] as? JsonPrimitive)?.booleanOrNull ?: false
+        )
+    }
+
+    private fun saveCatalogCache(entries: List<CatalogEntry>) {
+        val arr = JsonArray(entries.map { e ->
+            buildJsonObject(
+                "id" to JsonPrimitive(e.id),
+                "name" to JsonPrimitive(e.name),
+                "version" to JsonPrimitive(e.version),
+                "description" to JsonPrimitive(e.description),
+                "repoUrl" to JsonPrimitive(e.repoUrl),
+                "manifestUrl" to (e.manifestUrl?.let { JsonPrimitive(it) } ?: JsonNull),
+                "sha256" to (e.sha256?.let { JsonPrimitive(it) } ?: JsonNull),
+                "inlineManifest" to (e.inlineManifest ?: JsonNull),
+                "scriptPackage" to JsonPrimitive(e.scriptPackage),
+                "supported" to JsonPrimitive(e.supported)
+            )
+        })
+        prefs().edit().putString(CATALOG_CACHE, arr.toString())
+            .putLong(CATALOG_CACHE_TIME, System.currentTimeMillis()).apply()
+    }
+
+    @JvmStatic
+    fun catalogCacheAgeMs(): Long {
+        val t = prefs().getLong(CATALOG_CACHE_TIME, 0L)
+        return if (t <= 0L) Long.MAX_VALUE else System.currentTimeMillis() - t
     }
 
     @JvmStatic
@@ -496,7 +541,9 @@ object ExtensionManager {
             DownloadQuality(
                 id,
                 item.value("label")?.takeIf { it.isNotBlank() } ?: id,
-                item.value("description").orEmpty().replace(Regex("\\s*;\\s*"), ". ").trim()
+                item.value("description").orEmpty()
+                    .split(Regex("\\s*;\\s*")).map { it.trim() }.filter { it.isNotEmpty() }
+                    .joinToString(". ") { seg -> seg.replaceFirstChar { c -> c.uppercaseChar() } }
             )
         }
     }

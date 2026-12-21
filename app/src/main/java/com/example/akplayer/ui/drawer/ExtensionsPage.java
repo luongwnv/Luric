@@ -22,6 +22,7 @@ import java.util.concurrent.Callable;
 
 /** Extension controls drawn with the app's existing drawer, rows, and palette. */
 public final class ExtensionsPage extends HostComponent {
+    private static final long CATALOG_MAX_AGE_MS = 6L * 60 * 60 * 1000;
     private List<ExtensionManager.CatalogEntry> catalog = new ArrayList<>();
     private boolean loading;
 
@@ -31,47 +32,57 @@ public final class ExtensionsPage extends HostComponent {
 
     public void show() {
         LinearLayout page = host.drawers.open("EXTENSIONS");
-        TextView intro = ui.text("Choose community providers for search, downloads and lyrics.", 13, Palette.MUTED);
-        intro.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(12));
-        ui.add(page, intro, -1, -2);
         settingRow(page, "Add repository", "Connect a community extension source", this::addRepositoryPage);
+        if (catalog.isEmpty() && !loading) {
+            List<ExtensionManager.CatalogEntry> cached = ExtensionManager.cachedCatalog();
+            if (!cached.isEmpty()) catalog = cached;
+        }
         render(page);
-        if (catalog.isEmpty() && !loading && !ExtensionManager.repositories().isEmpty()) refreshCatalog();
+        if (!loading && !ExtensionManager.repositories().isEmpty()
+                && (catalog.isEmpty() || ExtensionManager.catalogCacheAgeMs() > CATALOG_MAX_AGE_MS))
+            refreshCatalog();
     }
 
     private void render(LinearLayout page) {
         List<ExtensionManager.InstalledExtension> installed = ExtensionManager.installed();
-        section(page, "Installed extensions", installed.size() + " installed", null);
+        section(page, "Installed extensions", null, null);
         if (installed.isEmpty()) message(page, "Extensions you install will appear here.");
         for (ExtensionManager.InstalledExtension extension : installed)
             settingRow(page, extension.getName(), extensionSummary(extension), () -> extensionPage(extension));
 
         List<ExtensionManager.Repository> repositories = ExtensionManager.repositories();
-        section(page, "Repositories", repositories.size() + " added", null);
+        section(page, "Repositories", null, null);
         if (repositories.isEmpty()) message(page, "Add a repository to browse community extensions.");
         for (ExtensionManager.Repository repository : repositories)
             settingRow(page, repository.getName(), repository.getUrl(), () -> repositoryPage(repository));
 
-        section(page, "Available extensions", loading ? "Updating…" : catalog.size() + " available", this::refreshCatalog);
-        if (loading) message(page, "Checking repositories for extensions…");
-        else if (catalog.isEmpty()) message(page, repositories.isEmpty() ? "Add a repository to browse extensions." : "No extensions found in these repositories.");
+        List<ExtensionManager.CatalogEntry> available = new ArrayList<>();
         for (ExtensionManager.CatalogEntry entry : catalog) {
+            ExtensionManager.InstalledExtension current = findInstalled(entry.getId());
+            if (current != null && current.getVersion().equals(entry.getVersion())) continue;
+            available.add(entry);
+        }
+        section(page, "Available extensions", null, null);
+        if (loading && catalog.isEmpty()) ui.add(page, host.skeletons.skeletonList(5), -1, -2);
+        else if (!loading && catalog.isEmpty()) message(page, repositories.isEmpty() ? "Add a repository to browse extensions." : "No extensions found in these repositories.");
+        else if (!loading && available.isEmpty()) message(page, "All available extensions are installed.");
+        for (ExtensionManager.CatalogEntry entry : available) {
             ExtensionManager.InstalledExtension current = findInstalled(entry.getId());
             settingRow(page, entry.getName(), catalogSummary(entry, current), () -> catalogPage(entry));
         }
     }
 
     private String extensionSummary(ExtensionManager.InstalledExtension extension) {
-        String status = extension.getEnabled() ? "Enabled" : "Disabled";
+        if (!extension.getEnabled()) return "Disabled";
         String features = capabilities(extension);
-        return "v" + extension.getVersion() + "  -  " + status + (features.isEmpty() ? "" : "  -  " + features);
+        return features.isEmpty() ? "Enabled" : features;
     }
 
     private String catalogSummary(ExtensionManager.CatalogEntry entry, ExtensionManager.InstalledExtension current) {
-        if (!entry.getSupported()) return "Unsupported format  -  v" + entry.getVersion();
-        if (current == null) return "Available  -  v" + entry.getVersion();
-        if (current.getVersion().equals(entry.getVersion())) return "Installed  -  v" + entry.getVersion();
-        return "Update available  -  v" + entry.getVersion();
+        if (!entry.getSupported()) return "Unsupported format";
+        if (current == null) return "Available";
+        if (current.getVersion().equals(entry.getVersion())) return "Installed";
+        return "Update available";
     }
 
     private ExtensionManager.InstalledExtension findInstalled(String id) {
@@ -218,6 +229,7 @@ public final class ExtensionsPage extends HostComponent {
         if (loading || ExtensionManager.repositories().isEmpty()) return;
         loading = true;
         host.drawers.cancelTimeout();
+        if (catalog.isEmpty()) show();
         run(ExtensionManager::fetchCatalog, result -> {
             catalog = result;
             loading = false;

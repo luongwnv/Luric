@@ -112,6 +112,12 @@ public final class SongOptions extends HostComponent {
             host.toast("Download removed");
             if (nav.isHomeShown()) nav.showLibrary();
         });
+        else if (pb.isAwaitingVerification(s))
+            host.drawers.item(drawer, "Waiting for verification  -  cancel", () -> {
+                pb.cancelAwaitingDownload(s);
+                host.toast("Download cancelled");
+                host.drawers.close();
+            });
         else if (pb.isDownloading(s))
             host.drawers.item(drawer, "Downloading" + (pb.downloadProgress(s) == null ? "" : "  -  " + pb.downloadProgress(s) + "%"), () -> {
             });

@@ -273,7 +273,8 @@ public final class LibraryScreen extends Screen {
 
     private String downloadSub(Song s) {
         Integer pct = pb.downloadProgress(s);
-        return pct == null ? "Waiting to download" : "Downloading " + pct + "%";
+        if (pct != null) return "Downloading " + pct + "%";
+        return pb.isAwaitingVerification(s) ? "Waiting for verification" : "Waiting to download";
     }
 
     private void renderPlaylists(Rows rows) {

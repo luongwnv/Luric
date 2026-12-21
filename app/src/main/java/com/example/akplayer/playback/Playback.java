@@ -92,6 +92,8 @@ public final class Playback {
     private SimpleCache downloads;
     private final ExecutorService downloader = Executors.newSingleThreadExecutor(r -> new Thread(r, "crimson-download"));
     private final java.util.LinkedHashMap<String, Song> pendingDownloads = new java.util.LinkedHashMap<>();
+    // Downloads kept in the queue because they hit extension verification; resumed once it completes.
+    private final java.util.LinkedHashMap<String, String> awaiting = new java.util.LinkedHashMap<>();
     private final java.util.concurrent.ConcurrentHashMap<String, Integer> downloadPercent = new java.util.concurrent.ConcurrentHashMap<>();
     private long lastDownloadNotice;
     private int shuffleNext = -1;
@@ -1329,6 +1331,50 @@ public final class Playback {
         }
     }
 
+    public boolean isAwaitingVerification(Song s) {
+        if (s == null) return false;
+        synchronized (awaiting) { return awaiting.containsKey(s.videoId); }
+    }
+
+    public void cancelAwaitingDownload(Song s) {
+        if (s == null) return;
+        boolean had;
+        synchronized (awaiting) { had = awaiting.remove(s.videoId) != null; }
+        if (!had) return;
+        synchronized (pendingDownloads) { pendingDownloads.remove(s.videoId); }
+        downloadPercent.remove(s.videoId);
+        main.post(() -> {
+            batchFailed++;
+            downloadNotice(null, 0, true);
+        });
+        changed();
+    }
+
+    /** Re-run the downloads that were held for verification; called once verification completes. */
+    public void resumeAwaitingDownloads() {
+        List<String> ids;
+        synchronized (awaiting) {
+            if (awaiting.isEmpty()) return;
+            ids = new ArrayList<>(awaiting.keySet());
+        }
+        ExtensionManager.allowVerificationPrompt();
+        boolean any = false;
+        for (String id : ids) {
+            Song s;
+            synchronized (pendingDownloads) { s = pendingDownloads.get(id); }
+            String q;
+            synchronized (awaiting) { q = awaiting.remove(id); }
+            if (s == null) continue;
+            any = true;
+            warmOnline();
+            downloader.execute(() -> runDownload(s, q));
+        }
+        if (any) {
+            main.post(() -> downloadNotice(null, 0, true));
+            changed();
+        }
+    }
+
     public void download(List<Song> songs) {
         download(songs, null);
     }
@@ -1376,11 +1422,13 @@ public final class Playback {
             left = pendingDownloads.size();
         }
         if (left > 0) {
+            boolean verifyWait;
+            synchronized (awaiting) { verifyWait = !awaiting.isEmpty(); }
             int index = Math.min(batchTotal, batchDone + batchFailed + 1);
             int overall = batchTotal == 0 ? 0 : (int) (((batchDone + batchFailed) * 100L + pct) / batchTotal);
             b.setSmallIcon(R.drawable.stat_downloading)
                     .setContentTitle("Downloading " + index + " of " + batchTotal)
-                    .setContentText(s == null ? "Waiting" : s.title + "  -  " + pct + "%")
+                    .setContentText(s == null ? (verifyWait ? "Waiting for verification" : "Waiting") : s.title + "  -  " + pct + "%")
                     .setProgress(100, overall, s == null)
                     .setOngoing(true);
         } else {
@@ -1470,19 +1518,26 @@ public final class Playback {
         } finally {
             deleteDownloadTemp(stream);
         }
-        synchronized (pendingDownloads) {
-            pendingDownloads.remove(s.videoId);
+        boolean waitVerify = !ok && ExtensionManager.needsVerification();
+        if (waitVerify) {
+            synchronized (awaiting) { awaiting.put(s.videoId, qualityId); }
+        } else {
+            synchronized (pendingDownloads) { pendingDownloads.remove(s.videoId); }
+            synchronized (awaiting) { awaiting.remove(s.videoId); }
         }
         downloadPercent.remove(s.videoId);
         final boolean done = ok;
+        final boolean waiting = waitVerify;
         main.post(() -> {
             if (done) batchDone++;
-            else batchFailed++;
+            else if (!waiting) batchFailed++;
             downloadNotice(null, 0, true);
-            if (!done)
-                com.example.akplayer.ui.Toasts.show(context, ExtensionManager.needsVerification()
-                        ? "Download failed: finish the verification in the browser, then try again"
-                        : "Download failed: " + s.title, android.widget.Toast.LENGTH_LONG);
+            if (waiting)
+                com.example.akplayer.ui.Toasts.show(context,
+                        "Waiting for verification - finish it in the browser and the download will continue",
+                        android.widget.Toast.LENGTH_LONG);
+            else if (!done)
+                com.example.akplayer.ui.Toasts.show(context, "Download failed: " + s.title, android.widget.Toast.LENGTH_LONG);
         });
         changed();
     }

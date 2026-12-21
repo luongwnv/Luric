@@ -133,7 +133,14 @@ public class MainActivity extends Activity implements Playback.Listener {
         if (grant == null || grant.isEmpty()) grant = uri.getQueryParameter("session_grant");
         String code = grant == null ? "" : grant;
         host.async(() -> ExtensionManager.completeSignedSessionGrant(extensionId, code),
-                complete -> host.toast(complete ? "Verification complete. Try again." : "Could not complete the verification"),
+                complete -> {
+                    if (complete) {
+                        host.pb.resumeAwaitingDownloads();
+                        host.toast("Verification complete. Resuming downloads.");
+                    } else {
+                        host.toast("Could not complete the verification");
+                    }
+                },
                 e -> host.toast("Could not complete the verification"));
         return true;
     }
