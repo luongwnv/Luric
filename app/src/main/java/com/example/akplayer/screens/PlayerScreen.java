@@ -116,11 +116,17 @@ public final class PlayerScreen extends Screen {
         if (!external) sourceView = format;
         ui.add(header, ui.icon("queue", true, queueAction, "Queue"), 48, 48);
         ui.add(root(), header, -1, 48);
-        LinearLayout album = ui.column();
-        album.setGravity(Gravity.CENTER_HORIZONTAL);
-        album.setPadding(ui.dp(36), 0, ui.dp(36), 0);
+        boolean landscape = activity.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int screenHeight = (int) ((activity.getResources().getDisplayMetrics().heightPixels - nav.navInset()) / activity.getResources().getDisplayMetrics().density);
-        int side = Math.min(activity.getResources().getDisplayMetrics().widthPixels - ui.dp(72), ui.dp(Math.max(150, Math.min(340, screenHeight - 388))));
+        int side;
+        if (landscape) {
+            int availH = activity.getResources().getDisplayMetrics().heightPixels - nav.navInset() - ui.dp(72);
+            int byWidth = activity.getResources().getDisplayMetrics().widthPixels / 2 - ui.dp(56);
+            side = Math.max(ui.dp(150), Math.min(Math.min(byWidth, availH - ui.dp(80)), ui.dp(300)));
+        } else {
+            side = Math.min(activity.getResources().getDisplayMetrics().widthPixels - ui.dp(72), ui.dp(Math.max(150, Math.min(340, screenHeight - 388))));
+        }
         FrameLayout progress = new FrameLayout(activity);
         progress.addView(cover, new FrameLayout.LayoutParams(side, side));
         if (!external) lyrics.attach(cover, progress, side);
@@ -165,16 +171,12 @@ public final class PlayerScreen extends Screen {
         LinearLayout times = ui.row();
         elapsed = ui.text("0:00", 13, 0xffb2afa8);
         duration = ui.text(length > 0 ? Format.time(length) : "--:--", 13, 0xffb2afa8);
-        duration.setGravity(Gravity.RIGHT);
+        duration.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         ui.weighted(times, elapsed);
         ui.weighted(times, duration);
         FrameLayout.LayoutParams timeBounds = new FrameLayout.LayoutParams(-1, ui.dp(28));
         timeBounds.topMargin = side + ui.dp(8);
         progress.addView(times, timeBounds);
-        album.addView(progress, new LinearLayout.LayoutParams(side, side + ui.dp(36)));
-        ui.add(root(), album, -1, -2);
-        View space = new View(activity);
-        ui.add(root(), space, -1, 18);
         Song s = external ? null : pb.currentSong();
         LinearLayout tools = ui.row();
         tools.setPadding(ui.dp(25), 0, ui.dp(25), 0);
@@ -217,7 +219,6 @@ public final class PlayerScreen extends Screen {
             if (external) nav.external().openExternalApp();
             else if (s != null) playerOptions(s);
         }, "Options"));
-        ui.add(root(), tools, -1, 48);
         TextView name = ui.text(title == null ? "No track information" : title, 22, Palette.PLAYER_TEXT);
         name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         name.setGravity(Gravity.CENTER);
@@ -227,14 +228,12 @@ public final class PlayerScreen extends Screen {
         name.setHorizontalFadingEdgeEnabled(true);
         Ui.marquee(name);
         name.setPadding(ui.dp(20), 0, ui.dp(20), 0);
-        ui.add(root(), name, -1, 44);
         TextView by = ui.text(artist == null ? "Unknown artist" : artist, 14, Palette.PLAYER_TEXT);
         by.setLetterSpacing(.05f);
         by.setGravity(Gravity.CENTER);
         by.setSingleLine();
         by.setEllipsize(TextUtils.TruncateAt.END);
         by.setPadding(ui.dp(20), 0, ui.dp(20), 0);
-        ui.add(root(), by, -1, 28);
         if (s != null && s.online() && s.artistId != null)
             by.setOnClickListener(v -> nav.openBrowse(s.artistId, null, s.artist));
         LinearLayout controls = ui.row();
@@ -244,9 +243,37 @@ public final class PlayerScreen extends Screen {
         ui.weighted(controls, toggle);
         if (!external) playIcon = toggle;
         ui.weighted(controls, ui.icon("next", true, forward, "Next track"));
-        ui.add(root(), controls, -1, 90);
-        View rest = new View(activity);
-        root().addView(rest, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (landscape) {
+            LinearLayout content = ui.row();
+            LinearLayout left = ui.column();
+            left.setGravity(Gravity.CENTER);
+            left.setPadding(ui.dp(16), 0, ui.dp(8), ui.dp(8));
+            left.addView(progress, new LinearLayout.LayoutParams(side, side + ui.dp(36)));
+            content.addView(left, new LinearLayout.LayoutParams(0, -1, 1));
+            LinearLayout right = ui.column();
+            right.setGravity(Gravity.CENTER_VERTICAL);
+            right.setPadding(ui.dp(8), 0, ui.dp(20), 0);
+            ui.add(right, name, -1, 44);
+            ui.add(right, by, -1, 28);
+            ui.add(right, new View(activity), -1, 14);
+            ui.add(right, tools, -1, 48);
+            ui.add(right, controls, -1, 84);
+            content.addView(right, new LinearLayout.LayoutParams(0, -1, 1));
+            root().addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        } else {
+            LinearLayout album = ui.column();
+            album.setGravity(Gravity.CENTER_HORIZONTAL);
+            album.setPadding(ui.dp(36), 0, ui.dp(36), 0);
+            album.addView(progress, new LinearLayout.LayoutParams(side, side + ui.dp(36)));
+            ui.add(root(), album, -1, -2);
+            ui.add(root(), new View(activity), -1, 18);
+            ui.add(root(), tools, -1, 48);
+            ui.add(root(), name, -1, 44);
+            ui.add(root(), by, -1, 28);
+            ui.add(root(), controls, -1, 90);
+            View rest = new View(activity);
+            root().addView(rest, new LinearLayout.LayoutParams(-1, 0, 1));
+        }
         updateProgress();
         if (!external && s != null && host.prefs.getBoolean("lyrics_open", false))
             lyrics.toggle();

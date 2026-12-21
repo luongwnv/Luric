@@ -48,6 +48,13 @@ public final class SettingsDrawer extends HostComponent {
         settingRow(list, "Skip silence", pb.skipSilence() ? "On" : "Off", () -> optionsPage("SKIP SILENCE", new String[][]{
                 {"ON", "On", "Skips silent gaps inside songs"},
                 {"OFF", "Off", "Plays every song exactly as recorded"}}, pb.skipSilence() ? "ON" : "OFF", v -> pb.setSkipSilence("ON".equals(v)), null));
+        settingRow(list, "Screen orientation", orientationLabel(), () -> optionsPage("SCREEN ORIENTATION", new String[][]{
+                {"portrait", "Portrait", "Upright - the usual view"},
+                {"landscape", "Landscape", "Sideways - cover on the left"},
+                {"landscape_reverse", "Landscape (flipped)", "Sideways, turned the other way"}}, orientation(), v -> {
+            host.prefs.edit().putString("orientation", v).apply();
+            ((com.example.akplayer.MainActivity) host.activity).applyOrientation();
+        }, "This device has no rotation sensor, so choose the orientation here."));
         String ls = lyricsSource();
         settingRow(list, "Lyrics source", lyricsLabel(ls), () -> optionsPage("LYRICS SOURCE", lyricsOptions(), ls, this::setLyricsSource, "Songs on your device always use LRCLIB."));
         settingRow(list, "Translate lyrics", translateLabel(translateLang()), () -> optionsPage("TRANSLATE LYRICS", TRANSLATE_LANGS, translateLang(), this::setTranslateLang, "Shows a translation under each line. Needs a connection; results are cached per song."));
@@ -70,6 +77,15 @@ public final class SettingsDrawer extends HostComponent {
             {LyricsSource.AUTO, "Automatic", "YouTube Music, LRCLIB and installed extensions"},
             {LyricsSource.YOUTUBE, "YouTube Music", "Lyrics matched to the exact song that is playing"},
             {LyricsSource.LRCLIB, "LRCLIB", "Community lyrics matched by title, artist and length"}};
+
+    private String orientation() {
+        return host.prefs.getString("orientation", "portrait");
+    }
+
+    private String orientationLabel() {
+        String o = orientation();
+        return "landscape".equals(o) ? "Landscape" : "landscape_reverse".equals(o) ? "Landscape (flipped)" : "Portrait";
+    }
 
     public String lyricsSource() {
         return host.prefs.getString("lyrics_source", LyricsSource.AUTO);

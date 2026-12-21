@@ -45,7 +45,7 @@ public final class Shelves {
         LinearLayout strip = ui.row();
         strip.setGravity(Gravity.TOP);
         strip.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(8));
-        int colWidth = ui.context().getResources().getDisplayMetrics().widthPixels - ui.dp(64);
+        int colWidth = Math.min(ui.context().getResources().getDisplayMetrics().widthPixels - ui.dp(64), ui.dp(460));
         LinearLayout[] col = {null};
         scroll.addView(strip);
         grow(scroll, strip, section.items.size(), 8, System.identityHashCode(section), i -> {

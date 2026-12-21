@@ -26,10 +26,12 @@ public class MainActivity extends Activity implements Playback.Listener {
     public static final String SHOW_DOWNLOADS = "com.example.akplayer.SHOW_DOWNLOADS";
     private ScreenHost host;
     private Navigator nav;
+    private int orientation;
 
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        orientation = getResources().getConfiguration().orientation;
         getWindow().setStatusBarColor(Palette.BG);
         getWindow().setNavigationBarColor(Palette.NAV);
         if (Build.VERSION.SDK_INT >= 28) getWindow().setNavigationBarDividerColor(Palette.NAV);
@@ -37,6 +39,7 @@ public class MainActivity extends Activity implements Playback.Listener {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         host = new ScreenHost(this);
         nav = host.nav;
+        applyOrientation();
         host.pb.addListener(this);
         host.library.loadFavorites();
         nav.equalizer().bind();
@@ -80,6 +83,25 @@ public class MainActivity extends Activity implements Playback.Listener {
     @Override
     public void onBackPressed() {
         nav.back();
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (c.orientation != orientation) {
+            orientation = c.orientation;
+            nav.relayout();
+        }
+    }
+
+    // This device has no rotation sensor, so orientation is a manual choice from Settings.
+    public void applyOrientation() {
+        String o = host.prefs.getString("orientation", "portrait");
+        int req;
+        if ("landscape".equals(o)) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+        else if ("landscape_reverse".equals(o)) req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE;
+        else req = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        setRequestedOrientation(req);
     }
 
     @Override

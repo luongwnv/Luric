@@ -268,6 +268,13 @@ public final class Navigator {
         library.show();
     }
 
+    // Rebuilds the visible screen in place (e.g. after a rotation) so each gets its orientation layout.
+    public void relayout() {
+        if (host.drawers.isOpen()) host.drawers.close();
+        if (currentScreen != null) currentScreen.show();
+        else showLibrary();
+    }
+
     public void showCategory(String category) {
         library.setCategory(category);
         library.show();
