@@ -147,7 +147,7 @@ public final class LibraryScreen extends Screen {
             }));
             actions.addView(new View(activity), new LinearLayout.LayoutParams(0, 1, 1));
         } else {
-            if (local) {
+            if (local || category.equals("DOWNLOADS")) {
                 for (String v : new String[]{"SONGS", "ALBUMS", "ARTISTS"})
                     ui.chip(actions, v, localView.equals(v), () -> {
                         localView = v;
@@ -173,7 +173,7 @@ public final class LibraryScreen extends Screen {
         ui.add(root(), actions, -1, 48);
         Rows rows = new Rows(ui, images);
         downloadRows = category.equals("DOWNLOADS") ? rows : null;
-        if (downloadRows != null) rows.setBadges(s -> {
+        if (downloadRows != null && localView.equals("SONGS")) rows.setBadges(s -> {
             com.example.akplayer.playback.DownloadProbe.Info info = pb.downloadInfo(s, this::badgesRead);
             return info == null ? null : info.badge();
         });
@@ -230,17 +230,28 @@ public final class LibraryScreen extends Screen {
             rows.view(ui.message(category.equals("DOWNLOADS") ? "No downloads yet. Open a song's options and choose Download to keep it on this device." : host.library.songs().isEmpty() && category.equals("LOCAL") ? "No music found. Grant access and add music to your device." : "No results.", null, null));
             return;
         }
-        boolean grouped = category.equals("LOCAL") && !localView.equals("SONGS"), albums = localView.equals("ALBUMS");
+        boolean grouped = (category.equals("LOCAL") || category.equals("DOWNLOADS")) && !localView.equals("SONGS"), albums = localView.equals("ALBUMS");
         if (grouped) {
             LinkedHashMap<String, ArrayList<Song>> groups = new LinkedHashMap<>();
             for (Song s : list) {
-                String key = albums ? s.album : s.artist;
-                if (!groups.containsKey(key)) groups.put(key, new ArrayList<>());
-                groups.get(key).add(s);
+                if (albums) {
+                    groups.computeIfAbsent(s.album, k -> new ArrayList<>()).add(s);
+                    continue;
+                }
+                // A song can credit several artists separated by commas; list it under each one.
+                boolean any = false;
+                for (String name : (s.artist == null ? "" : s.artist).split(",")) {
+                    String key = name.trim();
+                    if (key.isEmpty()) continue;
+                    groups.computeIfAbsent(key, k -> new ArrayList<>()).add(s);
+                    any = true;
+                }
+                if (!any) groups.computeIfAbsent(s.artist == null ? "" : s.artist, k -> new ArrayList<>()).add(s);
             }
             for (Map.Entry<String, ArrayList<Song>> e : groups.entrySet()) {
                 Song s = e.getValue().get(0);
-                rows.item(e.getKey(), albums ? s.artist : e.getValue().size() + " tracks", s, null, () -> nav.openGroup(e.getKey(), e.getValue()), null);
+                int n = e.getValue().size();
+                rows.item(e.getKey(), albums ? s.artist : n + (n == 1 ? " track" : " tracks"), s, null, () -> nav.openGroup(e.getKey(), e.getValue()), null);
             }
         } else for (int i = 0; i < list.size(); i++) {
             final int index = i;

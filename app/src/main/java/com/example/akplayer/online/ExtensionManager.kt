@@ -496,7 +496,7 @@ object ExtensionManager {
             DownloadQuality(
                 id,
                 item.value("label")?.takeIf { it.isNotBlank() } ?: id,
-                item.value("description").orEmpty()
+                item.value("description").orEmpty().replace(Regex("\\s*;\\s*"), ". ").trim()
             )
         }
     }
