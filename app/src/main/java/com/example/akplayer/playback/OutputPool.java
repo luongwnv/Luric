@@ -17,7 +17,7 @@ import java.util.ArrayList;
 
 // Hands a finished song's AudioTrack to the next song: the FiiO power-cycles the headphone output whenever no track is playing or a new one opens.
 final class OutputPool extends ForwardingAudioOutputProvider {
-    private static final long KEEP_MS = 5_000, QUEUE_MS = 250, LEAD_IN_MS = 350;
+    private static final long KEEP_MS = 5_000, QUEUE_MS = 250, LEAD_IN_MS = 350, PAUSED_FEED_MS = 75;
     private static final Object lock = new Object();
     private static final Handler worker;
     private static final ByteBuffer zeros = ByteBuffer.allocateDirect(32 * 1024);
@@ -178,6 +178,8 @@ final class OutputPool extends ForwardingAudioOutputProvider {
             public void run() {
                 if (!softPaused || released) return;
                 if (SystemClock.uptimeMillis() - pausedAt > softPauseKeepMs) {
+                    // Count the silence written while paused as non-sink frames, so the position stays right and resume works.
+                    offsetFrames = track.frames - sinkFrames;
                     softPaused = false;
                     track.playing = false;
                     track.out.pause();
@@ -188,7 +190,7 @@ final class OutputPool extends ForwardingAudioOutputProvider {
                 } catch (Exception e) {
                     return;
                 }
-                worker.postDelayed(this, 10);
+                worker.postDelayed(this, PAUSED_FEED_MS);
             }
         };
         private final ArrayList<Listener> listeners = new ArrayList<>();

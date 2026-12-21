@@ -85,8 +85,16 @@ public final class SongOptions extends HostComponent {
         info.setPadding(0, 0, 0, ui.dp(4));
         drawer.addView(info, new LinearLayout.LayoutParams(-1, -2));
         String[] parts = label.split("  -  ", 2);
-        infoRow(info, "Quality", parts[0]);
+        String quality = parts[0];
+        String bitrate = "";
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\s*(\\d+)K$").matcher(quality);
+        if (m.find()) {
+            bitrate = String.format(java.util.Locale.US, "%,d kbps", Integer.parseInt(m.group(1)));
+            quality = quality.substring(0, m.start()).trim();
+        }
+        infoRow(info, "Quality", quality);
         if (parts.length > 1) infoRow(info, "Format", parts[1]);
+        if (!bitrate.isEmpty()) infoRow(info, "Bitrate", bitrate);
     }
 
     private void infoRow(LinearLayout parent, String label, String value) {

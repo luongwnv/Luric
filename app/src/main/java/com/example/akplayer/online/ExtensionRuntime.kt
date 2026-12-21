@@ -85,6 +85,51 @@ internal object ExtensionRuntime {
 
     fun init(context: Context) {
         appContext = context.applicationContext
+        scheduleSessionRefresh(appContext!!)
+    }
+
+    private const val REFRESH_JOB_ID = 0x7cf5
+    @Volatile private var refreshScheduled = false
+
+    // Keep signed sessions from lapsing while the app sits idle: a periodic job renews them in the background.
+    private fun scheduleSessionRefresh(context: Context) {
+        if (refreshScheduled) return
+        refreshScheduled = true
+        runCatching {
+            val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? android.app.job.JobScheduler ?: return
+            val job = android.app.job.JobInfo.Builder(REFRESH_JOB_ID, android.content.ComponentName(context, SessionRefreshJob::class.java))
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(6 * 60 * 60 * 1000L)
+                .setPersisted(false)
+                .build()
+            scheduler.schedule(job)
+        }
+    }
+
+    /** Renews every usable signed session that is past its renewal point. Safe to call off the main thread. */
+    fun refreshSessions() {
+        val context = appContext ?: return
+        for (extension in runCatching { ExtensionManager.installed() }.getOrDefault(emptyList())) {
+            if (!extension.enabled) continue
+            val config = runCatching { signedSessionConfig(extension.manifest) }.getOrNull() ?: continue
+            if (config.endpoints["refresh"] == null) continue
+            val existing = runtimes[extension.id]
+            val runtime = existing ?: runCatching {
+                val source = File(context.filesDir, "extension_packages/${extension.id}/index.js")
+                    .takeIf { it.isFile && it.length() in 1..MAX_SCRIPT_BYTES.toLong() }?.readText(Charsets.UTF_8) ?: return@runCatching null
+                createRuntime(context, extension, source)
+            }.getOrNull() ?: continue
+            try {
+                synchronized(runtime) {
+                    val record = loadSignedSession(runtime, config)
+                    if (sessionIsUsable(record)) refreshSignedSessionIfNeeded(runtime, config, record)
+                }
+            } catch (e: Throwable) {
+                Log.w(TAG, "Background session refresh failed for ${extension.id}", e)
+            } finally {
+                if (existing == null) runCatching { runtime.quickJs.close() }
+            }
+        }
     }
 
     fun invalidate(id: String) {

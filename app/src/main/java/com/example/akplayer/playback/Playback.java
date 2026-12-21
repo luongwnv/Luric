@@ -101,7 +101,7 @@ public final class Playback {
     private float fadeGain = 1f;
     private long fadeInMs, fadeInStart;
     private boolean fadeInPending;
-    private static final long SKIP_OUT_MS = 800, SKIP_IN_MS = 120, PAUSE_FADE_MS = 250, RESUME_FADE_MS = 200, PAUSED_KEEP_MS = 60_000;
+    private static final long SKIP_OUT_MS = 800, SKIP_IN_MS = 120, PAUSE_FADE_MS = 250, RESUME_FADE_MS = 200, PAUSED_KEEP_MS = 20_000;
     private long holdUntil, closingSince;
     private boolean pausing;
     private final Runnable finishPause = this::finishPause;
@@ -1008,7 +1008,11 @@ public final class Playback {
         if (s == null) return "";
         if (!s.online()) return orElse(withFormat("", localFormat(s)), "LOCAL AUDIO");
         Shown shown = shownFormat(s);
-        if (isDownloaded(s)) return shown == null ? "DOWNLOADED" : orElse(withFormat(downloadedQuality(s, shown), shown.format), "DOWNLOADED");
+        if (isDownloaded(s)) {
+            if (shown != null) return orElse(withFormat(downloadedQuality(s, shown), shown.format), "DOWNLOADED");
+            DownloadProbe.Info info = downloadInfo(s, this::changed);
+            return info == null ? "DOWNLOADED" : orElse(downloadedLabel(info), "DOWNLOADED");
+        }
         if (error != null) return "ERROR";
         StreamResolver.Stream stream = StreamResolver.cached(s.videoId, streamQuality(s.videoId));
         if (shown == null && isLoading()) return "LOADING";
@@ -1022,6 +1026,7 @@ public final class Playback {
 
     private static final java.util.regex.Pattern KBPS = java.util.regex.Pattern.compile("(\\d+)K");
     private volatile String outFormat;
+    private volatile int outRate;
     private final java.util.Map<String, String> localFormats = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static final class Shown {
@@ -1082,12 +1087,14 @@ public final class Playback {
             DownloadProbe.Info info = downloadInfos.get(s.videoId);
             if (info != null) bits = info.bits;
         }
-        String format = bits > 0 && f.sampleRate > 0 ? formatLabel(bits, f.sampleRate) : outFormat;
+        // Some decoders (FFmpeg on high-rate FLAC) leave the format's sample rate unset, so use the sink's real rate.
+        int rate = f.sampleRate > 0 ? f.sampleRate : outRate;
+        String format = bits > 0 && rate > 0 ? formatLabel(bits, rate) : outFormat;
         String m = f.sampleMimeType;
         String codec = surroundCodec(m);
         // A lossy surround stream has no bit depth; the decoder's float output would read as "32BIT".
-        if (codec != null) format = (channelLabel(f.channelCount) + formatLabel(0, f.sampleRate)).trim();
-        Shown shown = new Shown(m.equals("audio/flac") || m.equals("audio/alac") || m.equals("audio/raw") || m.startsWith("audio/wav"), format, codec, bits, f.sampleRate);
+        if (codec != null) format = (channelLabel(f.channelCount) + formatLabel(0, rate)).trim();
+        Shown shown = new Shown(m.equals("audio/flac") || m.equals("audio/alac") || m.equals("audio/raw") || m.startsWith("audio/wav"), format, codec, bits, rate);
         shownFormats.put(s.videoId, shown);
         return shown;
     }
@@ -1099,6 +1106,17 @@ public final class Playback {
 
     private static String orElse(String label, String fallback) {
         return label.isEmpty() ? fallback : label;
+    }
+
+    // The same label as while playing, but read from the file so a downloaded song shows its quality before it starts.
+    private static String downloadedLabel(DownloadProbe.Info i) {
+        boolean surround = i.codec != null && i.codec.startsWith("DOLBY");
+        String tier = surround ? i.codec
+                : i.lossless() ? losslessTier(i.bits, i.rate)
+                : i.kbps >= 120 ? "HIGH" : i.kbps >= 80 ? "NORMAL" : i.kbps > 0 ? "LOW" : "";
+        String quality = (tier + (i.kbps > 0 ? " " + i.kbps + "K" : "")).trim();
+        String format = surround ? (channelLabel(i.channels) + formatLabel(0, i.rate)).trim() : formatLabel(i.bits, i.rate);
+        return withFormat(quality, format);
     }
 
     private static String formatLabel(int bits, int sampleRate) {
@@ -1216,6 +1234,7 @@ public final class Playback {
         public void onAudioTrackInitialized(EventTime t, androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig c) {
             // Float is only the output container, so it says nothing about the source's depth.
             outFormat = formatLabel(c.encoding == C.ENCODING_PCM_FLOAT ? 0 : encodingBits(c.encoding), c.sampleRate);
+            outRate = c.sampleRate;
             changed();
         }
     };
