@@ -58,14 +58,15 @@ public final class Navigator {
             host.mini.tick();
             player.updateProgress();
             player.updateLyrics();
-            if (full) maybeAutoDim();
-            host.handler.postDelayed(this, full || externalScreen ? (player.lyricsVisible() || player.dimVisible() ? 200 : 500) : 1000);
+            maybeAutoDim();
+            host.handler.postDelayed(this, full || externalScreen || player.dimVisible() ? (player.lyricsVisible() || player.dimVisible() ? 200 : 500) : 1000);
         }
     };
 
     private void maybeAutoDim() {
         int autoSec = host.prefs.getInt("dim_auto_seconds", 0);
-        if (autoSec > 0 && !player.dimVisible() && !host.drawers.isOpen() && pb.isPlaying()
+        if (autoSec > 0 && !player.dimVisible() && !externalScreen && !host.drawers.isOpen() && pb.isPlaying()
+                && pb.currentSong() != null
                 && com.example.akplayer.online.UserActivity.touchedOnce()
                 && com.example.akplayer.online.UserActivity.quietFor(autoSec * 1000L)) {
             player.showDim();

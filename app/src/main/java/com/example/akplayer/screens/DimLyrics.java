@@ -96,7 +96,7 @@ final class DimLyrics extends HostComponent {
         scroll.addView(lines);
         FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
         slp.topMargin = ui.dp(88);
-        slp.bottomMargin = ui.dp(150) + nav.navInset();
+        slp.bottomMargin = ui.dp(176) + nav.navInset();
         overlay.addView(scroll, slp);
 
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-1, -2);
@@ -108,7 +108,7 @@ final class DimLyrics extends HostComponent {
         sliderParams.gravity = Gravity.BOTTOM;
         sliderParams.leftMargin = ui.dp(40);
         sliderParams.rightMargin = ui.dp(40);
-        sliderParams.bottomMargin = ui.dp(36) + nav.navInset();
+        sliderParams.bottomMargin = ui.dp(96) + nav.navInset();
         overlay.addView(buildSlider(), sliderParams);
 
         frame.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
@@ -284,13 +284,14 @@ final class DimLyrics extends HostComponent {
         });
         slideHint.start();
 
-        knob.setOnTouchListener(new View.OnTouchListener() {
+        track.setOnTouchListener(new View.OnTouchListener() {
             float down;
             float start;
 
             public boolean onTouch(View v, MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
                         if (slideHint != null) slideHint.cancel();
                         arrow.setTranslationX(0);
                         down = e.getRawX();
@@ -307,7 +308,7 @@ final class DimLyrics extends HostComponent {
                         if (knob.getTranslationX() > travel * 0.7f) {
                             knob.setTranslationX(travel);
                             hide();
-                            if (pb.currentSong() != null && !pb.currentSong().key().equals(nav.player().shownKey()))
+                            if (nav.isPlayerShown() && pb.currentSong() != null && !pb.currentSong().key().equals(nav.player().shownKey()))
                                 nav.showPlayer();
                         } else {
                             knob.animate().translationX(0).setDuration(200).start();

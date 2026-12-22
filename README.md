@@ -16,7 +16,7 @@
 ## What's new in 1.1.0
 
 - Dim lyrics: a calm, dark screen that shows only the lyrics. Tap the moon in the player to turn it on, and slide to unlock to leave.
-- Dim lyrics can turn on by itself after a set idle time, follow your lyric translations, and its brightness is adjustable.
+- Dim lyrics can turn on by itself after a set idle time, anywhere in the app while music plays, follow your lyric translations, and its brightness is adjustable.
 - Add your own songs to Downloads: pin a track from your player to the Downloads tab, with its quality badge and full file details.
 - Settings are grouped into Playback, Lyrics and Dim lyrics, each on its own page, so the list stays short.
 
@@ -58,7 +58,7 @@ Pick any of 69 countries, or Global, and see its top artists, trending videos an
 Large artwork or synced lyrics that follow the song line by line, with the current words lit up as they are sung. Long titles scroll so you can read them in full, and play, skip, shuffle, repeat, favorite and add to playlist are all on one screen.
 
 ### Dim lyrics
-Tap the moon on the player for a calm, dark screen that shows only the lyrics, with the song, a quality badge and your chosen translation. Slide to unlock to leave. It can turn on by itself after a set idle time, and its brightness is yours to set, so the words stay readable in the dark without draining the battery.
+Tap the moon on the player for a calm, dark screen that shows only the lyrics, with the song, a quality badge and your chosen translation. Slide to unlock to leave. It can turn on by itself after a set idle time, anywhere in the app while music plays, and its brightness is yours to set, so the words stay readable in the dark without draining the battery.
 
 ### Queue and song options
 See what plays next, with moving bars on the song that's playing, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
