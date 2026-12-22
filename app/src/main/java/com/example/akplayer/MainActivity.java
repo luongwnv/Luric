@@ -82,6 +82,9 @@ public class MainActivity extends Activity implements Playback.Listener {
 
     @Override
     public void onBackPressed() {
+        if (nav.player().dimVisible()) {
+            return;
+        }
         nav.back();
     }
 

@@ -36,9 +36,24 @@ public final class PlayerScreen extends Screen {
     private TextView sourceView;
     private String shownKey, shownError;
 
+    private final DimLyrics dim;
+
     public PlayerScreen(ScreenHost host) {
         super(host);
         lyrics = new LyricsPanel(host);
+        dim = new DimLyrics(host);
+    }
+
+    public boolean dimVisible() {
+        return dim.isVisible();
+    }
+
+    public void showDim() {
+        dim.show();
+    }
+
+    public void hideDim() {
+        dim.hide();
     }
 
     public String shownKey() {
@@ -51,6 +66,7 @@ public final class PlayerScreen extends Screen {
 
     public void updateLyrics() {
         lyrics.update();
+        dim.update();
     }
 
     boolean isSeeking() {
@@ -65,6 +81,7 @@ public final class PlayerScreen extends Screen {
         playIcon = null;
         sourceView = null;
         lyrics.reset();
+        if (dim.isVisible()) dim.hide();
     }
 
     public void reportError() {
@@ -180,10 +197,10 @@ public final class PlayerScreen extends Screen {
         Song s = external ? null : pb.currentSong();
         LinearLayout tools = ui.row();
         tools.setPadding(ui.dp(25), 0, ui.dp(25), 0);
-        ui.weighted(tools, ui.icon("expand", !external, () -> {
-            if (!external) nav.showLibrary();
+        ui.weighted(tools, ui.icon(external ? "expand" : "dim", !external, () -> {
+            if (!external) dim.show();
             else nav.external().openExternalApp();
-        }, "Library or source app"));
+        }, external ? "Source app" : "Dim lyrics"));
         ui.weighted(tools, ui.icon("plus", !external, () -> {
             if (!external && s != null) {
                 pb.enqueue(s);
@@ -281,7 +298,6 @@ public final class PlayerScreen extends Screen {
 
     private void playerOptions(Song s) {
         LinearLayout d = host.drawers.open(s.title);
-        host.drawers.item(d, lyrics.isVisible() ? "Hide lyrics" : "Show lyrics", lyrics::toggle);
         host.drawers.item(d, "Lyrics source  -  " + host.settings.lyricsLabel(host.settings.lyricsSource()), () -> host.settings.showLyricsSource(this::show));
         host.drawers.item(d, "Translate lyrics  -  " + host.settings.translateLabel(host.settings.translateLang()), () -> host.settings.showTranslate(lyrics::refreshTranslation));
         host.drawers.item(d, "Start radio", () -> pb.startRadio(s));
@@ -291,7 +307,6 @@ public final class PlayerScreen extends Screen {
             host.library.toggleFavorite(s);
             show();
         });
-        host.drawers.item(d, "Sleep timer" + (pb.sleepLabel() == null ? "" : "  -  " + pb.sleepLabel()), host.sleepTimer::show);
         if (s.online() && s.albumBrowseId != null)
             host.drawers.item(d, "Go to album", () -> nav.openBrowse(s.albumBrowseId, null, s.album));
         if (s.online() && s.artistId != null)

@@ -2,6 +2,8 @@ package com.example.akplayer.ui.drawer;
 
 import android.graphics.Typeface;
 import android.text.TextUtils;
+import android.view.MotionEvent;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -29,35 +31,16 @@ public final class SettingsDrawer extends HostComponent {
     }
 
     private void settingsPage(LinearLayout list) {
-        settingRow(list, "Audio quality", qualityLabel(pb.quality()), () -> optionsPage("AUDIO QUALITY", new String[][]{
-                {"HIGH", "Best available", "Opus up to 160 kbps, AAC on tracks the player cannot decode"},
-                {"NORMAL", "Up to 128 kbps", "Saves data with little audible difference"},
-                {"LOW", "Up to 64 kbps", "For slow or metered connections"}}, pb.quality(), v -> pb.setQuality(v), "Applies from the next song. Songs already cached keep their quality."));
-        int cf = pb.crossfadeSeconds();
-        settingRow(list, "Crossfade", cf == 0 ? "Off" : cf + " seconds", () -> {
-            String[][] o = new String[Playback.CROSSFADES.length][];
-            for (int i = 0; i < o.length; i++) {
-                int v = Playback.CROSSFADES[i];
-                o[i] = new String[]{"" + v, v == 0 ? "Off" : v + " seconds", v == 0 ? "Songs change instantly" : v <= 3 ? "A short blend between songs" : v <= 6 ? "The current song fades out as the next fades in" : "A long, slow blend"};
-            }
-            optionsPage("CROSSFADE", o, "" + cf, v -> pb.setCrossfadeSeconds(Integer.parseInt(v)), "Skipping a song always fades it out briefly when crossfade is on. Gapless albums from your device are never blended.");
-        });
-        settingRow(list, "Normalize volume", pb.normalize() ? "On" : "Off", () -> optionsPage("NORMALIZE VOLUME", new String[][]{
-                {"ON", "On", "Plays every song at a similar loudness"},
-                {"OFF", "Off", "Plays songs at their mastered level"}}, pb.normalize() ? "ON" : "OFF", v -> pb.setNormalize("ON".equals(v)), null));
-        settingRow(list, "Skip silence", pb.skipSilence() ? "On" : "Off", () -> optionsPage("SKIP SILENCE", new String[][]{
-                {"ON", "On", "Skips silent gaps inside songs"},
-                {"OFF", "Off", "Plays every song exactly as recorded"}}, pb.skipSilence() ? "ON" : "OFF", v -> pb.setSkipSilence("ON".equals(v)), null));
+        settingRow(list, "Playback", "Quality, crossfade, volume, silence", this::openPlayback);
+        settingRow(list, "Lyrics", "Source and translation", this::openLyrics);
+        settingRow(list, "Dim lyrics", "Ambient screen, brightness, auto", this::openDim);
         settingRow(list, "Screen orientation", orientationLabel(), () -> optionsPage("SCREEN ORIENTATION", new String[][]{
                 {"portrait", "Portrait", "Upright - the usual view"},
                 {"landscape", "Landscape", "Sideways - cover on the left"},
                 {"landscape_reverse", "Landscape (flipped)", "Sideways, turned the other way"}}, orientation(), v -> {
             host.prefs.edit().putString("orientation", v).apply();
             ((com.example.akplayer.MainActivity) host.activity).applyOrientation();
-        }, "This device has no rotation sensor, so choose the orientation here."));
-        String ls = lyricsSource();
-        settingRow(list, "Lyrics source", lyricsLabel(ls), () -> optionsPage("LYRICS SOURCE", lyricsOptions(), ls, this::setLyricsSource, "Songs on your device always use LRCLIB."));
-        settingRow(list, "Translate lyrics", translateLabel(translateLang()), () -> optionsPage("TRANSLATE LYRICS", TRANSLATE_LANGS, translateLang(), this::setTranslateLang, "Shows a translation under each line. Needs a connection; results are cached per song."));
+        }, "This device has no rotation sensor, so choose the orientation here.", this::reopen));
         settingRow(list, "Extensions", ExtensionManager.installed().size() + " installed", host.extensions::show);
         long usedMb = pb.cacheUsedBytes() / (1024 * 1024);
         settingRow(list, "Song cache", usedMb + " MB of 1024 MB used", () -> {
@@ -71,6 +54,106 @@ public final class SettingsDrawer extends HostComponent {
                 reopen();
             });
         });
+    }
+
+    private void openPlayback() {
+        LinearLayout list = host.drawers.page("PLAYBACK", this::reopen);
+        settingRow(list, "Audio quality", qualityLabel(pb.quality()), () -> optionsPage("AUDIO QUALITY", new String[][]{
+                {"HIGH", "Best available", "Opus up to 160 kbps, AAC on tracks the player cannot decode"},
+                {"NORMAL", "Up to 128 kbps", "Saves data with little audible difference"},
+                {"LOW", "Up to 64 kbps", "For slow or metered connections"}}, pb.quality(), v -> pb.setQuality(v), "Applies from the next song. Songs already cached keep their quality.", this::openPlayback));
+        int cf = pb.crossfadeSeconds();
+        settingRow(list, "Crossfade", cf == 0 ? "Off" : cf + " seconds", () -> {
+            String[][] o = new String[Playback.CROSSFADES.length][];
+            for (int i = 0; i < o.length; i++) {
+                int v = Playback.CROSSFADES[i];
+                o[i] = new String[]{"" + v, v == 0 ? "Off" : v + " seconds", v == 0 ? "Songs change instantly" : v <= 3 ? "A short blend between songs" : v <= 6 ? "The current song fades out as the next fades in" : "A long, slow blend"};
+            }
+            optionsPage("CROSSFADE", o, "" + cf, v -> pb.setCrossfadeSeconds(Integer.parseInt(v)), "Skipping a song always fades it out briefly when crossfade is on. Gapless albums from your device are never blended.", this::openPlayback);
+        });
+        settingRow(list, "Normalize volume", pb.normalize() ? "On" : "Off", () -> optionsPage("NORMALIZE VOLUME", new String[][]{
+                {"ON", "On", "Plays every song at a similar loudness"},
+                {"OFF", "Off", "Plays songs at their mastered level"}}, pb.normalize() ? "ON" : "OFF", v -> pb.setNormalize("ON".equals(v)), null, this::openPlayback));
+        settingRow(list, "Skip silence", pb.skipSilence() ? "On" : "Off", () -> optionsPage("SKIP SILENCE", new String[][]{
+                {"ON", "On", "Skips silent gaps inside songs"},
+                {"OFF", "Off", "Plays every song exactly as recorded"}}, pb.skipSilence() ? "ON" : "OFF", v -> pb.setSkipSilence("ON".equals(v)), null, this::openPlayback));
+    }
+
+    private void openLyrics() {
+        LinearLayout list = host.drawers.page("LYRICS", this::reopen);
+        String ls = lyricsSource();
+        settingRow(list, "Lyrics source", lyricsLabel(ls), () -> optionsPage("LYRICS SOURCE", lyricsOptions(), ls, this::setLyricsSource, "Songs on your device always use LRCLIB.", this::openLyrics));
+        settingRow(list, "Translate lyrics", translateLabel(translateLang()), () -> optionsPage("TRANSLATE LYRICS", TRANSLATE_LANGS, translateLang(), this::setTranslateLang, "Shows a translation under each line. Needs a connection; results are cached per song.", this::openLyrics));
+    }
+
+    private void openDim() {
+        LinearLayout list = host.drawers.page("DIM LYRICS", this::reopen);
+        int autoSec = host.prefs.getInt("dim_auto_seconds", 0);
+        settingRow(list, "Auto dim", autoDimLabel(autoSec), () -> optionsPage("AUTO DIM", new String[][]{
+                {"0", "Off", "Never dims on its own"},
+                {"15", "After 15 seconds", "Dims when you don't touch for 15 seconds"},
+                {"30", "After 30 seconds", "Dims when you don't touch for 30 seconds"},
+                {"60", "After 1 minute", "Dims after a minute without a touch"},
+                {"120", "After 2 minutes", "Dims after two minutes without a touch"},
+                {"300", "After 5 minutes", "Dims after five minutes without a touch"}},
+                "" + autoSec, v -> host.prefs.edit().putInt("dim_auto_seconds", Integer.parseInt(v)).apply(),
+                "The dim lyrics screen opens by itself while a song plays on the full player and you haven't touched the screen.", this::openDim));
+        brightnessSlider(list);
+        settingRow(list, "Translation", translateLabel(dimTranslateLang()), () -> optionsPage("DIM TRANSLATION", TRANSLATE_LANGS, dimTranslateLang(), this::setDimTranslateLang, "Translation shown under each line in the dim lyrics screen, set separately from the player lyrics.", this::openDim));
+    }
+
+    private void brightnessSlider(LinearLayout list) {
+        final float[] level = {host.prefs.getFloat("dim_bright", 0.55f)};
+        LinearLayout col = ui.column();
+        col.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(16));
+        LinearLayout head = ui.row();
+        TextView t = ui.text("Brightness", 15, Palette.WHITE);
+        head.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        final TextView val = ui.text(Math.round(level[0] * 100) + "%", 13, Palette.MUTED);
+        head.addView(val);
+        col.addView(head);
+        final View slider = new View(activity) {
+            private final android.graphics.Paint pp = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            protected void onDraw(android.graphics.Canvas c) {
+                float w = getWidth(), ht = getHeight();
+                float kr = ui.dp(9);
+                float cy = ht / 2f;
+                float th = ui.dp(3);
+                float left = kr, right = w - kr;
+                float cx = left + level[0] * (right - left);
+                pp.setColor(0x33ffffff);
+                c.drawRoundRect(left, cy - th, right, cy + th, th, th, pp);
+                pp.setColor(Palette.PLAYER_TEXT);
+                c.drawRoundRect(left, cy - th, cx, cy + th, th, th, pp);
+                pp.setColor(0xffffffff);
+                c.drawCircle(cx, cy, kr, pp);
+            }
+        };
+        slider.setOnTouchListener((v, e) -> {
+            int act = e.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_MOVE) {
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+                float kr = ui.dp(9);
+                float lv = (e.getX() - kr) / (v.getWidth() - 2 * kr);
+                level[0] = Math.max(0.04f, Math.min(1f, lv));
+                val.setText(Math.round(level[0] * 100) + "%");
+                v.invalidate();
+                return true;
+            }
+            if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL)
+                host.prefs.edit().putFloat("dim_bright", level[0]).apply();
+            return true;
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, ui.dp(44));
+        sp.topMargin = ui.dp(4);
+        col.addView(slider, sp);
+        TextView note = ui.text("How bright the dim lyrics screen is. Lower saves battery.", 13, Palette.MUTED);
+        note.setPadding(0, ui.dp(8), 0, 0);
+        col.addView(note);
+        ui.add(list, col, -1, -2);
+        ui.divider(list);
     }
 
     private static final String[][] LYRICS_SOURCES = {
@@ -108,6 +191,22 @@ public final class SettingsDrawer extends HostComponent {
             {"de", "Deutsch", "German"},
             {"ru", "Русский", "Russian"},
             {"th", "ไทย", "Thai"}};
+
+    private String autoDimLabel(int s) {
+        if (s <= 0) return "Off";
+        if (s < 60) return "After " + s + " seconds";
+        if (s == 60) return "After 1 minute";
+        return "After " + (s / 60) + " minutes";
+    }
+
+    private String dimTranslateLang() {
+        String v = host.prefs.getString("dim_translate_lang", null);
+        return v != null ? v : host.prefs.getString("lyrics_translate_lang", "");
+    }
+
+    private void setDimTranslateLang(String lang) {
+        host.prefs.edit().putString("dim_translate_lang", lang).apply();
+    }
 
     public String translateLang() {
         return host.prefs.getString("lyrics_translate_lang", "");
@@ -175,12 +274,12 @@ public final class SettingsDrawer extends HostComponent {
         return "LOW".equals(q) ? "Low - up to 64 kbps" : "NORMAL".equals(q) ? "Normal - up to 128 kbps" : "High - best available";
     }
 
-    private void optionsPage(String title, String[][] options, String current, Consumer<String> apply, String note) {
-        LinearLayout page = host.drawers.page(title, this::reopen);
+    private void optionsPage(String title, String[][] options, String current, Consumer<String> apply, String note, Runnable back) {
+        LinearLayout page = host.drawers.page(title, back);
         for (String[] o : options)
             optionRow(page, o[1], o[2], o[0].equals(current), () -> {
                 apply.accept(o[0]);
-                reopen();
+                back.run();
             });
         if (note != null) {
             TextView info = ui.text(note, 13, Palette.MUTED);

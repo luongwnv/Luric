@@ -13,16 +13,14 @@
 
 ---
 
-## What's new in 1.0.3
+## What's new in 1.1.0
 
-- Community extensions for search, downloads and lyrics, with repositories and provider priority.
-- Dolby Atmos tracks now play with sound, even on players without a Dolby decoder.
-- Downloads show the quality of each file (Hi-Res, Lossless, Dolby Atmos, SD) and full file details in the song menu.
-- Search your downloads, and choose All sources, Default (the built-in source only) or a single extension when searching.
-- Skipping a song fades the current one out first, and going back keeps your scroll position.
-- Lyrics for extension tracks, and a smoother Home right after opening the app.
+- Dim lyrics: a calm, dark screen that shows only the lyrics. Tap the moon in the player to turn it on, and slide to unlock to leave.
+- Dim lyrics can turn on by itself after a set idle time, follow your lyric translations, and its brightness is adjustable.
+- Add your own songs to Downloads: pin a track from your player to the Downloads tab, with its quality badge and full file details.
+- Settings are grouped into Playback, Lyrics and Dim lyrics, each on its own page, so the list stays short.
 
-See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.3) for everything that changed.
+See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.1.0) for everything that changed.
 
 ## Why Luric
 
@@ -58,6 +56,9 @@ Pick any of 69 countries, or Global, and see its top artists, trending videos an
 
 ### Now playing
 Large artwork or synced lyrics that follow the song line by line, with the current words lit up as they are sung. Long titles scroll so you can read them in full, and play, skip, shuffle, repeat, favorite and add to playlist are all on one screen.
+
+### Dim lyrics
+Tap the moon on the player for a calm, dark screen that shows only the lyrics, with the song, a quality badge and your chosen translation. Slide to unlock to leave. It can turn on by itself after a set idle time, and its brightness is yours to set, so the words stay readable in the dark without draining the battery.
 
 ### Queue and song options
 See what plays next, with moving bars on the song that's playing, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
@@ -98,6 +99,8 @@ The mini player keeps the music going while you browse. Tap a song to play it, a
 - Even out loudness between songs
 - Skip silent parts
 - Lyrics source: automatic or a source of your choice
+- Translate lyrics to a language of your choice
+- Dim lyrics: brightness, and how long before it turns on by itself
 - Community extensions for search, downloads and lyrics, with repository management and provider priority
 - Song cache size for smoother playback
 - Sleep timer to stop the music after a set time
@@ -106,7 +109,7 @@ See the [extension format](docs/EXTENSIONS.md) to publish a repository or provid
 
 ## Getting started
 
-1. Download **luric-1.0.3.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+1. Download **luric-1.1.0.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
 2. If asked, allow installing apps from this source, then tap **Install**.
 3. Open Luric and allow access to your music to see your local library.
 4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.

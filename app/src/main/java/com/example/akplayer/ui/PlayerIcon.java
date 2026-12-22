@@ -357,6 +357,17 @@ public class PlayerIcon extends View {
                 canvas.drawLine(4, 4, 4, -1, p);
                 canvas.drawLine(4, 4, -1, 4, p);
                 break;
+            case "dim": {
+                p.setStyle(Paint.Style.FILL);
+                int moon = canvas.saveLayer(-12, -12, 12, 12, null);
+                canvas.drawCircle(0, 0, 9, p);
+                p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
+                canvas.drawCircle(5f, -3.5f, 8.2f, p);
+                p.setXfermode(null);
+                canvas.restoreToCount(moon);
+                p.setStyle(Paint.Style.STROKE);
+                break;
+            }
             case "q_sd":
             case "q_hd":
                 cutout(canvas, icon.equals("q_hd") ? "HD" : "SD", 57, 36, 25);

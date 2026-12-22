@@ -174,7 +174,7 @@ public final class LibraryScreen extends Screen {
         Rows rows = new Rows(ui, images);
         downloadRows = category.equals("DOWNLOADS") ? rows : null;
         if (downloadRows != null && localView.equals("SONGS")) rows.setBadges(s -> {
-            com.example.akplayer.playback.DownloadProbe.Info info = pb.downloadInfo(s, this::badgesRead);
+            com.example.akplayer.playback.DownloadProbe.Info info = s.online() ? pb.downloadInfo(s, this::badgesRead) : pb.localInfo(s, this::badgesRead);
             return info == null ? null : info.badge();
         });
         if (home) fillOnlineHome(rows);
@@ -257,7 +257,7 @@ public final class LibraryScreen extends Screen {
             final int index = i;
             Song s = list.get(i);
             String sub = s.artist + (s.album == null || s.album.isEmpty() ? "" : "  -  " + s.album);
-            if (category.equals("DOWNLOADS") && !pb.isDownloaded(s)) sub = downloadSub(s);
+            if (category.equals("DOWNLOADS") && s.online() && !pb.isDownloaded(s)) sub = downloadSub(s);
             rows.item(s.title, sub, s, null, () -> nav.tapSong(list, index), () -> host.songOptions.show(s));
         }
     }

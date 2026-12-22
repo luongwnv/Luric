@@ -12,5 +12,9 @@ object UserActivity {
         lastTouch = SystemClock.uptimeMillis()
     }
 
+    @JvmStatic
     fun quietFor(ms: Long) = SystemClock.uptimeMillis() - lastTouch >= ms
+
+    @JvmStatic
+    fun touchedOnce() = lastTouch > 0L
 }

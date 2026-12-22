@@ -58,9 +58,19 @@ public final class Navigator {
             host.mini.tick();
             player.updateProgress();
             player.updateLyrics();
-            host.handler.postDelayed(this, full || externalScreen ? (player.lyricsVisible() ? 200 : 500) : 1000);
+            if (full) maybeAutoDim();
+            host.handler.postDelayed(this, full || externalScreen ? (player.lyricsVisible() || player.dimVisible() ? 200 : 500) : 1000);
         }
     };
+
+    private void maybeAutoDim() {
+        int autoSec = host.prefs.getInt("dim_auto_seconds", 0);
+        if (autoSec > 0 && !player.dimVisible() && !host.drawers.isOpen() && pb.isPlaying()
+                && com.example.akplayer.online.UserActivity.touchedOnce()
+                && com.example.akplayer.online.UserActivity.quietFor(autoSec * 1000L)) {
+            player.showDim();
+        }
+    }
 
     Navigator(ScreenHost host) {
         this.host = host;
@@ -456,6 +466,10 @@ public final class Navigator {
                 return;
             }
             if (!s.key().equals(player.shownKey())) {
+                if (player.dimVisible()) {
+                    player.updateLyrics();
+                    return;
+                }
                 if (!host.drawers.isOpen()) showPlayer();
                 return;
             }
@@ -471,7 +485,7 @@ public final class Navigator {
         if (eqScreen) showEqualizer();
         else if (externalScreen) showExternal();
         else if (full && pb.currentSong() != null) {
-            if (!pb.currentSong().key().equals(player.shownKey())) showPlayer();
+            if (!player.dimVisible() && !pb.currentSong().key().equals(player.shownKey())) showPlayer();
             else onPlaybackChanged();
         } else if (homeScreen && resumedOnce && !library.category().equals("ONLINE")) showLibrary();
         resumedOnce = true;

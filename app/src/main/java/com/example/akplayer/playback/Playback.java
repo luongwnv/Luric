@@ -165,7 +165,7 @@ public final class Playback {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             sweepExtensionFiles(startedAt);
             for (Song s : store.downloads())
-                if (!OfflineExtras.complete(context, s)) OfflineExtras.save(context, s);
+                if (s.online() && !OfflineExtras.complete(context, s)) OfflineExtras.save(context, s);
         });
     }
 
@@ -759,6 +759,7 @@ public final class Playback {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_LOWEST);
             SystemClock.sleep(5_000);
             for (Song s : store.downloads()) {
+                if (!s.online()) continue;
                 try {
                     prepareSeekIndex(s);
                 } catch (Exception ignored) {
@@ -806,6 +807,7 @@ public final class Playback {
         java.util.Map<String, String> referenced = new java.util.HashMap<>();
         try {
             for (Song s : store.downloads()) {
+                if (!s.online()) continue;
                 String key = cacheKey(s.videoId);
                 Uri uri = androidx.media3.datasource.cache.ContentMetadata.getRedirectedUri(downloads.getContentMetadata(key));
                 if (uri != null && "file".equals(uri.getScheme()) && uri.getPath() != null)
@@ -1315,6 +1317,65 @@ public final class Playback {
         return s != null && s.online() && prefs.contains("dl_key_" + s.videoId);
     }
 
+    public void addLocalDownload(Song s) {
+        if (s == null || s.online()) return;
+        store.addDownload(s);
+        changed();
+    }
+
+    public boolean isLocalPinned(Song s) {
+        if (s == null || s.online()) return false;
+        for (Song d : store.downloads())
+            if (!d.online() && d.key().equals(s.key())) return true;
+        return false;
+    }
+
+    public boolean isProbingLocal(Song s) {
+        return s != null && !s.online() && localProbing.contains(s.key());
+    }
+
+    public DownloadProbe.Info localInfo(Song s, Runnable onReady) {
+        if (s == null || s.online() || s.uri == null) return null;
+        String k = s.key();
+        DownloadProbe.Info info = localInfos.get(k);
+        if (info != null) return info;
+        if (localProbing.add(k)) worker.execute(() -> {
+            DownloadProbe.Info found = null;
+            try {
+                found = probeLocal(s);
+            } catch (Exception e) {
+                android.util.Log.w("CrimsonPlayback", "Could not read local file " + k, e);
+            }
+            if (found != null) localInfos.put(k, found);
+            localProbing.remove(k);
+            if (onReady != null) main.post(onReady);
+        });
+        return null;
+    }
+
+    private DownloadProbe.Info probeLocal(Song s) throws java.io.IOException {
+        File file = localFile(s);
+        if (file == null || !file.isFile()) return null;
+        long len = file.length();
+        int window = 512 * 1024;
+        byte[] head = readRange(file, 0, window);
+        byte[] tail = len > window ? readRange(file, len - window, window) : new byte[0];
+        return DownloadProbe.probe(head, tail, len, s.duration);
+    }
+
+    private File localFile(Song s) {
+        if (s.uri == null) return null;
+        try (android.database.Cursor c = context.getContentResolver().query(
+                s.uri, new String[]{android.provider.MediaStore.Audio.Media.DATA}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                String path = c.getString(0);
+                if (path != null) return new File(path);
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     public Integer downloadProgress(Song s) {
         return s == null || !s.online() ? null : downloadPercent.get(s.videoId);
     }
@@ -1544,6 +1605,8 @@ public final class Playback {
 
     private final java.util.Map<String, DownloadProbe.Info> downloadInfos = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<String> probing = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Map<String, DownloadProbe.Info> localInfos = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> localProbing = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** The downloaded file's format, read once in the background; onReady runs on the main thread when a read finishes. */
     public DownloadProbe.Info downloadInfo(Song s, Runnable onReady) {
@@ -1613,11 +1676,17 @@ public final class Playback {
     }
 
     public void removeDownload(Song s) {
+        if (!s.online()) {
+            store.removeDownload(s);
+            localInfos.remove(s.key());
+            changed();
+            return;
+        }
         String key = prefs.getString("dl_key_" + s.videoId, null);
         prefs.edit().remove("dl_key_" + s.videoId).remove("dl_info_" + s.videoId).apply();
         downloadInfos.remove(s.videoId);
         shownFormats.remove(s.videoId);
-        store.removeDownload(s.videoId);
+        store.removeDownload(s);
         OfflineExtras.delete(context, s.videoId);
         changed();
         if (key != null) worker.execute(() -> {

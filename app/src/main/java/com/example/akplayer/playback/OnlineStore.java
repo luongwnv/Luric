@@ -54,15 +54,15 @@ public final class OnlineStore {
     void addDownload(Song s) {
         List<Song> list = downloads();
         for (int i = list.size() - 1; i >= 0; i--)
-            if (list.get(i).videoId.equals(s.videoId)) list.remove(i);
+            if (list.get(i).key().equals(s.key())) list.remove(i);
         list.add(0, s);
         write("downloads", list);
     }
 
-    void removeDownload(String videoId) {
+    void removeDownload(Song s) {
         List<Song> list = downloads();
         for (int i = list.size() - 1; i >= 0; i--)
-            if (list.get(i).videoId.equals(videoId)) list.remove(i);
+            if (list.get(i).key().equals(s.key())) list.remove(i);
         write("downloads", list);
     }
 

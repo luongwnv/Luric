@@ -40,11 +40,12 @@ public final class SongOptions extends HostComponent {
             host.drawers.item(drawer, "Go to album", () -> nav.openBrowse(s.albumBrowseId, null, s.album));
         if (s.online() && s.artistId != null)
             host.drawers.item(drawer, "Go to artist", () -> nav.openBrowse(s.artistId, null, s.artist));
-        if (pb.isDownloaded(s)) fileInfo(drawer, s);
+        if (pb.isDownloaded(s) || pb.isLocalPinned(s)) fileInfo(drawer, s);
     }
 
     public void fileInfo(LinearLayout drawer, Song s) {
-        if (!pb.isDownloaded(s)) {
+        boolean local = !s.online() && pb.isLocalPinned(s);
+        if (!pb.isDownloaded(s) && !local) {
             streamInfo(drawer, s);
             return;
         }
@@ -60,8 +61,8 @@ public final class SongOptions extends HostComponent {
         infoRow(info, "Reading file...", "");
         Runnable fill = new Runnable() {
             public void run() {
-                com.example.akplayer.playback.DownloadProbe.Info i = pb.downloadInfo(s, this);
-                if (i == null && pb.isProbingDownload(s)) return;
+                com.example.akplayer.playback.DownloadProbe.Info i = local ? pb.localInfo(s, this) : pb.downloadInfo(s, this);
+                if (i == null && (local ? pb.isProbingLocal(s) : pb.isProbingDownload(s))) return;
                 info.removeAllViews();
                 if (i == null) infoRow(info, "Unknown file format", "");
                 else for (String[] row : i.details()) infoRow(info, row[0], row[1]);
@@ -106,7 +107,18 @@ public final class SongOptions extends HostComponent {
     }
 
     public void downloadItem(LinearLayout drawer, Song s) {
-        if (!s.online()) return;
+        if (!s.online()) {
+            if (pb.isLocalPinned(s)) host.drawers.item(drawer, "Remove from downloads", () -> {
+                pb.removeDownload(s);
+                host.toast("Removed from downloads");
+                if (nav.isHomeShown()) nav.showLibrary();
+            });
+            else host.drawers.item(drawer, "Add to downloads", () -> {
+                pb.addLocalDownload(s);
+                host.toast("Added to downloads");
+            });
+            return;
+        }
         if (pb.isDownloaded(s)) host.drawers.item(drawer, "Remove download", () -> {
             pb.removeDownload(s);
             host.toast("Download removed");
