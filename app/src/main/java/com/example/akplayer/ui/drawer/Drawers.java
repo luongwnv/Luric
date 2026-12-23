@@ -22,7 +22,24 @@ public final class Drawers {
     private FrameLayout drawerOverlay;
     private LinearLayout drawerPanel;
     private boolean drawerClosing;
+    private Runnable currentBack;
+    private String currentTitle;
     private final Runnable drawerTimeout = this::onTimeout;
+
+    // System back mirrors the header's top-left button: a sub-page steps up one
+    // level, a root below the menu returns to the menu, and the menu itself closes.
+    public boolean back() {
+        if (currentBack != null) {
+            currentBack.run();
+            return true;
+        }
+        if (currentTitle != null && !appName().equals(currentTitle)) {
+            host.menu.show();
+            return true;
+        }
+        close();
+        return true;
+    }
 
     public Drawers(ScreenHost host) {
         this.host = host;
@@ -64,6 +81,8 @@ public final class Drawers {
 
     private void removeDrawerImmediately() {
         drawerClosing = false;
+        currentBack = null;
+        currentTitle = null;
         host.handler.removeCallbacks(drawerTimeout);
         host.nav.external().setQueueOpen(false);
         if (drawerOverlay != null) {
@@ -147,6 +166,8 @@ public final class Drawers {
         LinearLayout list = ui.column();
         scroll.addView(list);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        currentBack = null;
+        currentTitle = title;
         return list;
     }
 
@@ -220,7 +241,14 @@ public final class Drawers {
 
     public LinearLayout page(String title, Runnable back) {
         boolean sub = back != null;
-        if (drawerPanel == null) return open(title);
+        if (drawerPanel == null) {
+            LinearLayout list = open(title);
+            currentBack = back;
+            currentTitle = title;
+            return list;
+        }
+        currentBack = back;
+        currentTitle = title;
         resetTimeout();
         drawerPanel.removeAllViews();
         header(drawerPanel, title, back);

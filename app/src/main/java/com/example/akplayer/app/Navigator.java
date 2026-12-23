@@ -254,7 +254,7 @@ public final class Navigator {
 
     public void back() {
         if (host.drawers.isOpen()) {
-            host.drawers.close();
+            host.drawers.back();
             return;
         }
         if (currentScreen instanceof SearchScreen || currentScreen instanceof SearchResultsScreen) {
