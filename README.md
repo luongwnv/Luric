@@ -13,14 +13,14 @@
 
 ---
 
-## What's new in 1.1.0
+## What's new in 1.0.4
 
 - Dim lyrics: a calm, dark screen that shows only the lyrics. Tap the moon in the player to turn it on, and slide to unlock to leave.
 - Dim lyrics can turn on by itself after a set idle time, anywhere in the app while music plays, follow your lyric translations, and its brightness is adjustable.
 - Add your own songs to Downloads: pin a track from your player to the Downloads tab, with its quality badge and full file details.
 - Settings are grouped into Playback, Lyrics and Dim lyrics, each on its own page, so the list stays short.
 
-See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.1.0) for everything that changed.
+See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.4) for everything that changed.
 
 ## Why Luric
 
@@ -109,7 +109,7 @@ See the [extension format](docs/EXTENSIONS.md) to publish a repository or provid
 
 ## Getting started
 
-1. Download **luric-1.1.0.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+1. Download **luric-1.0.4.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
 2. If asked, allow installing apps from this source, then tap **Install**.
 3. Open Luric and allow access to your music to see your local library.
 4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.

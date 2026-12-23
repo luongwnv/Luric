@@ -62,6 +62,7 @@ final class DimLyrics extends HostComponent {
         FrameLayout frame = nav.frame();
         if (frame == null) return;
         int h = activity.getResources().getDisplayMetrics().heightPixels;
+        boolean landscape = activity.getResources().getDisplayMetrics().widthPixels > h;
 
         overlay = new FrameLayout(activity);
         overlay.setClickable(true);
@@ -96,7 +97,7 @@ final class DimLyrics extends HostComponent {
         scroll.addView(lines);
         FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(-1, -1);
         slp.topMargin = ui.dp(88);
-        slp.bottomMargin = ui.dp(176) + nav.navInset();
+        slp.bottomMargin = ui.dp(landscape ? 80 : 124) + nav.navInset();
         overlay.addView(scroll, slp);
 
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-1, -2);
@@ -108,7 +109,7 @@ final class DimLyrics extends HostComponent {
         sliderParams.gravity = Gravity.BOTTOM;
         sliderParams.leftMargin = ui.dp(40);
         sliderParams.rightMargin = ui.dp(40);
-        sliderParams.bottomMargin = ui.dp(96) + nav.navInset();
+        sliderParams.bottomMargin = ui.dp(landscape ? 20 : 44) + nav.navInset();
         overlay.addView(buildSlider(), sliderParams);
 
         frame.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
