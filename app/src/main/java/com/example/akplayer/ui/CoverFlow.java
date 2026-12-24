@@ -1,5 +1,7 @@
 package com.example.akplayer.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -12,27 +14,39 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.SweepGradient;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.PathInterpolator;
 
 import com.example.akplayer.playback.ImageLoader;
 import com.example.akplayer.playback.Song;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.function.IntConsumer;
 
 /** A swipeable row of CD cases: the selected one faces the front, its neighbours turn towards it. */
 public final class CoverFlow extends View {
+    /** Follows the covers; {@link #target} says where a chosen one lands, or null to grow in place. */
+    public interface Listener {
+        void selected(int i);
+
+        RectF target(int i);
+
+        void lifting(float t);
+
+        void open(int i);
+    }
+
     private static final int WINDOW = 4;
     private static final float ANGLE = 52f;
 
     private final List<Song> covers;
     private final ImageLoader images;
-    private final IntConsumer onSelect, onOpen;
+    private final Listener listener;
     private final HashMap<Integer, Bitmap> art = new HashMap<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -41,6 +55,7 @@ public final class CoverFlow extends View {
     private final Camera camera = new Camera();
     private final Matrix matrix = new Matrix();
     private final Rect source = new Rect();
+    private Shader disc;
     private final RectF box = new RectF(), cover = new RectF();
     private final float density;
     private final int slop;
@@ -49,14 +64,15 @@ public final class CoverFlow extends View {
     private int selected;
     private boolean dragging, scrubbing, caught, loadPosted;
     private VelocityTracker velocity;
-    private ValueAnimator settle;
+    private ValueAnimator settle, rise;
+    private RectF target;
+    private float lift;
 
-    public CoverFlow(Context context, ImageLoader images, List<Song> covers, int start, IntConsumer onSelect, IntConsumer onOpen) {
+    public CoverFlow(Context context, ImageLoader images, List<Song> covers, int start, Listener listener) {
         super(context);
         this.images = images;
         this.covers = covers;
-        this.onSelect = onSelect;
-        this.onOpen = onOpen;
+        this.listener = listener;
         density = getResources().getDisplayMetrics().density;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         position = selected = clampIndex(start);
@@ -92,6 +108,7 @@ public final class CoverFlow extends View {
         art.clear();
         gloss.setShader(new LinearGradient(-size / 2, -size / 2, size / 4, size / 2,
                 new int[]{0x38ffffff, 0x12ffffff, 0x00ffffff}, new float[]{0, .42f, .43f}, Shader.TileMode.CLAMP));
+        disc = new SweepGradient(0, 0, new int[]{0xffc9ced6, 0xff8d95a3, 0xffe9ecf2, 0xff9aa6b8, 0xffd9cfe0, 0xff8d95a3, 0xffc9ced6}, null);
         loadArt();
     }
 
@@ -121,7 +138,7 @@ public final class CoverFlow extends View {
         int now = clampIndex(Math.round(value));
         if (now != selected) {
             selected = now;
-            onSelect.accept(now);
+            listener.selected(now);
         }
         if (!loadPosted) {
             loadPosted = true;
@@ -153,6 +170,7 @@ public final class CoverFlow extends View {
     @Override
     protected void onDetachedFromWindow() {
         stop();
+        if (rise != null) rise.cancel();
         super.onDetachedFromWindow();
     }
 
@@ -166,6 +184,7 @@ public final class CoverFlow extends View {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (rise != null) return true;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 caught = settle != null && settle.isRunning();
@@ -232,8 +251,44 @@ public final class CoverFlow extends View {
     @Override
     public boolean performClick() {
         super.performClick();
-        onOpen.accept(selected);
+        raise();
         return true;
+    }
+
+    private void raise() {
+        if (rise != null) return;
+        int chosen = selected;
+        target = listener.target(chosen);
+        rise = ValueAnimator.ofFloat(0, 1);
+        rise.setDuration(560);
+        rise.setInterpolator(new PathInterpolator(.4f, 0, .15f, 1));
+        rise.addUpdateListener(a -> {
+            lift = (float) a.getAnimatedValue();
+            listener.lifting(lift);
+            invalidate();
+        });
+        rise.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (!cancelled) listener.open(chosen);
+            }
+        });
+        rise.start();
+    }
+
+    /** Puts a raised cover back in the row. */
+    public void lower() {
+        rise = null;
+        lift = 0;
+        listener.lifting(0);
+        invalidate();
     }
 
     @Override
@@ -244,7 +299,7 @@ public final class CoverFlow extends View {
             drawCase(canvas, near + d);
         }
         drawCase(canvas, near);
-        if (covers.size() > 1) drawTrack(canvas);
+        if (covers.size() > 1 && lift < 1) drawTrack(canvas);
     }
 
     private void drawCase(Canvas canvas, int i) {
@@ -252,22 +307,41 @@ public final class CoverFlow extends View {
         float d = i - position, side = Math.max(-1, Math.min(1, d)), turn = Math.abs(side);
         float x = getWidth() / 2f + side * size * 1.12f + (d - side) * size * .5f;
         if (x < -size || x > getWidth() + size) return;
-        float scale = 1 - .1f * turn;
+        float scale = 1 - .1f * turn, y = scrubTop() / 2, frame = 1;
+        boolean raised = lift > 0 && i == selected;
+        if (raised) {
+            if (target != null) {
+                x += (target.centerX() - x) * lift;
+                y += (target.centerY() - y) * lift;
+                scale += (target.width() / size - 1) * lift;
+                frame = 1 - Math.max(0, (lift - .6f) / .4f);
+            } else scale += .14f * lift;
+        } else if (lift > 0) {
+            x += Math.signum(d) * size * lift;
+            if (lift >= .98f) return;
+        }
 
         canvas.save();
-        canvas.translate(x, scrubTop() / 2);
+        canvas.translate(x, y);
         canvas.scale(scale, scale);
         camera.save();
         camera.rotateY(-side * ANGLE);
+        if (raised) camera.rotateX(360 * lift);
         camera.getMatrix(matrix);
         camera.restore();
         canvas.concat(matrix);
 
         float half = size / 2, hinge = size * .075f, rim = size * .018f, r = 2 * density;
         box.set(-half - hinge, -half - rim, half + rim, half + rim);
-        fill.setColor(0xff2b2e33);
+        int alpha = Math.round(255 * frame);
+        if (raised && lift > .25f && lift < .75f) {
+            drawBack(canvas, r);
+            canvas.restore();
+            return;
+        }
+        fill.setColor(alpha << 24 | 0x2b2e33);
         canvas.drawRoundRect(box, r, r, fill);
-        fill.setColor(0xff16181b);
+        fill.setColor(alpha << 24 | 0x16181b);
         canvas.drawRect(-half - hinge * .72f, -half, -half - hinge * .22f, half, fill);
 
         cover.set(-half, -half, half, half);
@@ -283,8 +357,9 @@ public final class CoverFlow extends View {
             canvas.drawCircle(0, 0, size * .26f, line);
             canvas.drawCircle(0, 0, size * .06f, line);
         }
+        gloss.setAlpha(alpha);
         canvas.drawRect(cover, gloss);
-        line.setColor(0x66ffffff);
+        line.setColor(Math.round(0x66 * frame) << 24 | 0xffffff);
         canvas.drawRoundRect(box, r, r, line);
         if (turn > 0) {
             fill.setColor(((int) (turn * 110) << 24));
@@ -293,13 +368,28 @@ public final class CoverFlow extends View {
         canvas.restore();
     }
 
+    private void drawBack(Canvas canvas, float r) {
+        fill.setColor(0xff22252a);
+        canvas.drawRoundRect(box, r, r, fill);
+        fill.setShader(disc);
+        canvas.drawCircle(0, 0, size * .46f, fill);
+        fill.setShader(null);
+        fill.setColor(0xff22252a);
+        canvas.drawCircle(0, 0, size * .07f, fill);
+        line.setColor(0x55ffffff);
+        canvas.drawCircle(0, 0, size * .16f, line);
+        canvas.drawCircle(0, 0, size * .46f, line);
+        canvas.drawRoundRect(box, r, r, line);
+    }
+
     private void drawTrack(Canvas canvas) {
+        int alpha = Math.round(255 * Math.max(0, 1 - lift * 2));
         float y = scrubTop() + 22 * density, left = trackLeft(), h = 1.5f * density;
-        fill.setColor(0xff33373b);
+        fill.setColor(alpha / 4 << 24 | 0xffffff);
         canvas.drawRoundRect(left, y - h, left + trackWidth(), y + h, h, h, fill);
         float at = Math.max(0, Math.min(1, position / (covers.size() - 1)));
         float start = left + at * (trackWidth() - thumbWidth());
-        fill.setColor(scrubbing ? Palette.PLAYER_TEXT : 0xff8b8e92);
+        fill.setColor(alpha << 24 | (scrubbing ? Palette.PLAYER_TEXT : 0xffa4a7ab) & 0xffffff);
         canvas.drawRoundRect(start, y - h * 1.5f, start + thumbWidth(), y + h * 1.5f, h, h, fill);
     }
 }

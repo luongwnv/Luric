@@ -1028,6 +1028,14 @@ public final class Playback {
         return withFormat((shown.codec != null ? shown.codec : shown.lossless ? losslessTier(shown.bits, shown.rate) : tier) + (kbps > 0 ? " " + kbps + "K" : ""), shown.format);
     }
 
+    /** The quality of any song, or "" while it is still being read or when only playing it would tell. */
+    public String qualityLabel(Song s) {
+        DownloadProbe.Info info = s.online() ? downloadInfo(s, null) : localInfo(s, null);
+        if (info != null) return downloadedLabel(info);
+        Song now = currentSong();
+        return now != null && now.key().equals(s.key()) ? sourceLabel() : "";
+    }
+
     private static final java.util.regex.Pattern KBPS = java.util.regex.Pattern.compile("(\\d+)K");
     private volatile String outFormat;
     private volatile int outRate;

@@ -15,27 +15,48 @@ import android.graphics.drawable.Drawable;
 /** The artwork melted into soft colour at the top of the screen, fading to black towards the controls. */
 public final class AdaptiveBackground extends Drawable {
     private static final int GRID = 32;
+    private static final int EMPTY = 0xff35393c;
     private static final float MAX_LUMA = 82f;
 
     private final Paint picture = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Paint shade = new Paint(Paint.DITHER_FLAG);
     private Bitmap from, to;
     private float mix = 1;
+    private ValueAnimator fade;
 
     public AdaptiveBackground(Bitmap current) {
         to = current;
     }
 
     public void change(Bitmap next) {
-        from = to;
+        // A change during a fade starts from the colours on screen, so quick swipes never jump.
+        from = mix < 1 ? blend(from, to, mix) : to;
+        if (fade != null) fade.cancel();
         to = next;
-        ValueAnimator fade = ValueAnimator.ofFloat(0, 1);
+        mix = 0;
+        fade = ValueAnimator.ofFloat(0, 1);
         fade.setDuration(600);
         fade.addUpdateListener(a -> {
             mix = (float) a.getAnimatedValue();
             invalidateSelf();
         });
         fade.start();
+    }
+
+    private static Bitmap blend(Bitmap a, Bitmap b, float t) {
+        int[] x = pixels(a), y = pixels(b);
+        for (int i = 0; i < x.length; i++)
+            x[i] = Color.rgb(Math.round(Color.red(x[i]) * (1 - t) + Color.red(y[i]) * t),
+                    Math.round(Color.green(x[i]) * (1 - t) + Color.green(y[i]) * t),
+                    Math.round(Color.blue(x[i]) * (1 - t) + Color.blue(y[i]) * t));
+        return Bitmap.createBitmap(x, GRID, GRID, Bitmap.Config.ARGB_8888);
+    }
+
+    private static int[] pixels(Bitmap b) {
+        int[] px = new int[GRID * GRID];
+        if (b == null) java.util.Arrays.fill(px, EMPTY);
+        else b.getPixels(px, 0, GRID, 0, 0, GRID, GRID);
+        return px;
     }
 
     public static Bitmap melt(Bitmap art) {
@@ -102,7 +123,7 @@ public final class AdaptiveBackground extends Drawable {
 
     private void paint(Canvas canvas, Bitmap b, int alpha) {
         if (b == null) {
-            canvas.drawColor((alpha << 24) | 0x35393c);
+            canvas.drawColor((alpha << 24) | (EMPTY & 0xffffff));
             return;
         }
         picture.setAlpha(alpha);

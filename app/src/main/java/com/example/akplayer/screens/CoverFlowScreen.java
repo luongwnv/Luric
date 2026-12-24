@@ -1,5 +1,7 @@
 package com.example.akplayer.screens;
 
+import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -9,8 +11,11 @@ import android.widget.TextView;
 import com.example.akplayer.app.Screen;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.playback.Song;
+import com.example.akplayer.ui.AdaptiveBackground;
 import com.example.akplayer.ui.CoverFlow;
+import com.example.akplayer.ui.Crossfade;
 import com.example.akplayer.ui.Palette;
+import com.example.akplayer.ui.QualityLine;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -25,7 +30,14 @@ public final class CoverFlowScreen extends Screen {
     private final List<String> names = new ArrayList<>();
     private final List<Song> covers = new ArrayList<>();
     private IntConsumer open;
+    private boolean playsSongs;
     private int selected;
+    private AdaptiveBackground background;
+    private Bitmap melted;
+    private String meltedKey;
+    private final Runnable recolor = this::recolor;
+    private QualityLine quality;
+    private final Runnable requality = this::awaitQuality;
 
     private CoverFlowScreen(ScreenHost host, String heading) {
         super(host);
@@ -52,7 +64,8 @@ public final class CoverFlowScreen extends Screen {
             screen.covers.add(s);
             screen.names.add(s.title);
         }
-        screen.open = i -> screen.nav.tapSong(screen.covers, i);
+        screen.playsSongs = true;
+        screen.open = screen::playListed;
         return screen;
     }
 
@@ -76,11 +89,17 @@ public final class CoverFlowScreen extends Screen {
         for (Song s : songs) if (seen.add(s.key())) out.add(s);
     }
 
+    private void playListed(int i) {
+        nav.tapSong(covers, i);
+        Song now = pb.currentSong();
+        if (!nav.isPlayerShown() && now != null && now.key().equals(covers.get(i).key())) nav.openPlayer();
+    }
+
     private void playQueued(int i) {
         Song s = covers.get(i);
         int at = i < pb.queue.size() && pb.queue.get(i) == s ? i : pb.queue.indexOf(s);
         if (at < 0) {
-            nav.tapSong(covers, i);
+            playListed(i);
             return;
         }
         if (at != pb.current) pb.play(at);
@@ -92,7 +111,8 @@ public final class CoverFlowScreen extends Screen {
         nav.setCurrent(this);
         nav.setPlayerShown(false);
         nav.base();
-        root().setBackgroundColor(Palette.PLAYER_BG);
+        background = new AdaptiveBackground(melted);
+        nav.setBackdrop(background);
         playerHeader(heading, ui.icon("close", true, nav::back, "Close"));
         if (covers.isEmpty()) return;
 
@@ -103,10 +123,52 @@ public final class CoverFlowScreen extends Screen {
         tp.topMargin = ui.dp(10);
         root().addView(title, tp);
         ui.add(root(), artist, -1, -2);
+        quality = null;
+        if (playsSongs) {
+            quality = new QualityLine(activity, ui);
+            quality.setGravity(Gravity.CENTER);
+            quality.setTextColor(Palette.PLAYER_TEXT);
+            quality.setPadding(0, ui.dp(6), 0, 0);
+            ui.add(root(), quality, -1, 26);
+        }
 
-        CoverFlow flow = new CoverFlow(activity, images, covers, selected, i -> select(i, title, artist), open);
+        CoverFlow[] flow = new CoverFlow[1];
+        flow[0] = new CoverFlow(activity, images, covers, selected, new CoverFlow.Listener() {
+            @Override
+            public void selected(int i) {
+                select(i, title, artist);
+            }
+
+            @Override
+            public RectF target(int i) {
+                if (!playsSongs) return null;
+                nav.player().prepare(covers.get(i));
+                RectF r = nav.player().coverBounds(root().getWidth());
+                if (r != null) r.offset(-flow[0].getLeft(), -flow[0].getTop());
+                return r;
+            }
+
+            @Override
+            public void lifting(float t) {
+                float alpha = Math.max(0, 1 - t * 2.5f);
+                title.setAlpha(alpha);
+                artist.setAlpha(alpha);
+                if (quality != null) quality.setAlpha(alpha);
+            }
+
+            @Override
+            public void open(int i) {
+                Crossfade.run(activity, () -> {
+                    if (!flow[0].isAttachedToWindow()) return;
+                    flow[0].lower();
+                    if (playsSongs && covers.get(i).key().equals(meltedKey)) nav.player().setMelted(meltedKey, melted);
+                    open.accept(i);
+                });
+            }
+        });
+        root().setClipChildren(false);
         select(selected, title, artist);
-        root().addView(flow, new LinearLayout.LayoutParams(-1, 0, 1));
+        root().addView(flow[0], new LinearLayout.LayoutParams(-1, 0, 1));
         if (pb.currentSong() != null) host.mini.show(false);
     }
 
@@ -123,5 +185,31 @@ public final class CoverFlowScreen extends Screen {
         selected = i;
         title.setText(names.get(i));
         artist.setText(covers.get(i).artist);
+        host.handler.removeCallbacks(recolor);
+        host.handler.postDelayed(recolor, 90);
+        host.handler.removeCallbacks(requality);
+        if (quality == null) return;
+        quality.setLabel(pb.qualityLabel(covers.get(i)));
+        host.handler.postDelayed(requality, 120);
+    }
+
+    // Reads once more after a file has been probed; a file that cannot be read is not tried again.
+    private void awaitQuality() {
+        if (quality == null || !quality.isAttachedToWindow()) return;
+        Song s = covers.get(selected);
+        if (pb.isProbingDownload(s) || pb.isProbingLocal(s)) host.handler.postDelayed(requality, 120);
+        else quality.setLabel(pb.qualityLabel(s));
+    }
+
+    private void recolor() {
+        AdaptiveBackground shown = background;
+        Song s = covers.get(selected);
+        if (s.key().equals(meltedKey)) return;
+        images.bitmap(s, ui.dp(40), art -> {
+            if (background != shown || covers.get(selected) != s) return;
+            meltedKey = s.key();
+            melted = art == null ? null : AdaptiveBackground.melt(art);
+            shown.change(melted);
+        });
     }
 }

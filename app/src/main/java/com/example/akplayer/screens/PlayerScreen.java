@@ -113,10 +113,41 @@ public final class PlayerScreen extends Screen {
         nav.setCurrent(this);
         nav.setPlayerShown(true);
         ArtView cover = artView();
-        images.loadFull(cover, s, Math.min(ui.dp(340), activity.getResources().getDisplayMetrics().widthPixels));
+        images.loadFull(cover, s, coverPixels());
         layout(cover, s.title, s.artist, pb.sourceLabel(), pb.isPlaying(), false, pb.duration(), pb::previous, pb::toggle, pb::next, host.queue::show);
         shownKey = s.key();
         shownError = pb.error;
+    }
+
+    private int coverPixels() {
+        return Math.min(ui.dp(340), activity.getResources().getDisplayMetrics().widthPixels);
+    }
+
+    /** Decodes the artwork ahead of time, so it is there on the first frame. */
+    void prepare(Song s) {
+        images.loadFull(new ImageView(activity), s, coverPixels());
+    }
+
+    void setMelted(String key, Bitmap colors) {
+        meltedKey = key;
+        melted = colors;
+    }
+
+    private boolean landscape() {
+        return activity.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+    private int portraitSide() {
+        int height = (int) ((activity.getResources().getDisplayMetrics().heightPixels - nav.navInset()) / activity.getResources().getDisplayMetrics().density);
+        return Math.min(activity.getResources().getDisplayMetrics().widthPixels - ui.dp(72), ui.dp(Math.max(150, Math.min(340, height - 388))));
+    }
+
+    /** Where the artwork sits below the header, or null when it is not there to land on. */
+    android.graphics.RectF coverBounds(int width) {
+        if (landscape() || host.prefs.getBoolean("lyrics_open", false)) return null;
+        int side = portraitSide(), left = (width - side) / 2, top = ui.dp(48);
+        return new android.graphics.RectF(left, top, left + side, top + side);
     }
 
     ArtView artView() {
@@ -157,16 +188,14 @@ public final class PlayerScreen extends Screen {
         if (!external) sourceView = format;
         ui.add(header, ui.icon("queue", true, queueAction, "Queue"), 48, 48);
         ui.add(root(), header, -1, 48);
-        boolean landscape = activity.getResources().getConfiguration().orientation
-                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        int screenHeight = (int) ((activity.getResources().getDisplayMetrics().heightPixels - nav.navInset()) / activity.getResources().getDisplayMetrics().density);
+        boolean landscape = landscape();
         int side;
         if (landscape) {
             int availH = activity.getResources().getDisplayMetrics().heightPixels - nav.navInset() - ui.dp(72);
             int byWidth = activity.getResources().getDisplayMetrics().widthPixels / 2 - ui.dp(56);
             side = Math.max(ui.dp(150), Math.min(Math.min(byWidth, availH - ui.dp(80)), ui.dp(300)));
         } else {
-            side = Math.min(activity.getResources().getDisplayMetrics().widthPixels - ui.dp(72), ui.dp(Math.max(150, Math.min(340, screenHeight - 388))));
+            side = portraitSide();
         }
         FrameLayout progress = new FrameLayout(activity);
         progress.addView(cover, new FrameLayout.LayoutParams(side, side));

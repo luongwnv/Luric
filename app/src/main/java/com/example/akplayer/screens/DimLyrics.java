@@ -11,7 +11,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import com.example.akplayer.R;
 import com.example.akplayer.app.HostComponent;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.LyricLine;
@@ -20,6 +19,7 @@ import com.example.akplayer.online.LyricsSource;
 import com.example.akplayer.online.LyricsTranslator;
 import com.example.akplayer.playback.OfflineExtras;
 import com.example.akplayer.playback.Song;
+import com.example.akplayer.ui.QualityLine;
 import com.example.akplayer.ui.KaraokeText;
 import com.example.akplayer.ui.Palette;
 
@@ -29,8 +29,7 @@ final class DimLyrics extends HostComponent {
     private FrameLayout overlay;
     private ImageView art;
     private TextView titleView;
-    private ImageView qualityIcon;
-    private TextView qualityText;
+    private QualityLine quality;
     private ScrollView scroll;
     private LinearLayout lines;
     private KaraokeText[] karaoke;
@@ -59,7 +58,8 @@ final class DimLyrics extends HostComponent {
     void show() {
         Song s = pb.currentSong();
         if (s == null || overlay != null) return;
-        FrameLayout frame = nav.frame();
+        // Outside the app's own frame, which stays padded for the status bar even while that is hidden.
+        FrameLayout frame = activity.findViewById(android.R.id.content);
         if (frame == null) return;
         int h = activity.getResources().getDisplayMetrics().heightPixels;
         boolean landscape = activity.getResources().getDisplayMetrics().widthPixels > h;
@@ -165,8 +165,7 @@ final class DimLyrics extends HostComponent {
         overlay = null;
         art = null;
         titleView = null;
-        qualityIcon = null;
-        qualityText = null;
+        quality = null;
         scroll = null;
         lines = null;
         karaoke = null;
@@ -201,40 +200,16 @@ final class DimLyrics extends HostComponent {
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(titleView, new LinearLayout.LayoutParams(-1, -2));
 
-        LinearLayout qrow = ui.row();
-        qrow.setGravity(Gravity.CENTER_VERTICAL);
-        qrow.setPadding(0, ui.dp(3), 0, 0);
-        qualityIcon = new ImageView(activity);
-        qualityIcon.setScaleType(ImageView.ScaleType.FIT_START);
-        qualityIcon.setAdjustViewBounds(true);
-        qualityIcon.setVisibility(View.GONE);
-        LinearLayout.LayoutParams qip = new LinearLayout.LayoutParams(-2, ui.dp(15));
-        qip.rightMargin = ui.dp(7);
-        qrow.addView(qualityIcon, qip);
-        qualityText = ui.text("", 11, 0x80c8bda7);
-        qualityText.setSingleLine();
-        qualityText.setLetterSpacing(.06f);
-        qrow.addView(qualityText, new LinearLayout.LayoutParams(-2, -2));
-        col.addView(qrow, new LinearLayout.LayoutParams(-1, -2));
+        quality = new QualityLine(activity, ui);
+        quality.setPadding(0, ui.dp(3), 0, 0);
+        col.addView(quality, new LinearLayout.LayoutParams(-1, -2));
 
         header.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
         return header;
     }
 
     private void refreshQuality() {
-        if (qualityText == null) return;
-        String label = pb.sourceLabel();
-        qualityText.setText(label == null ? "" : label);
-        int icon = label == null ? 0
-                : label.contains("HI-RES") ? R.drawable.q_hires
-                : label.contains("LOSSLESS") ? R.drawable.q_lossless
-                : label.contains("ATMOS") || label.contains("DOLBY") ? R.drawable.q_dolby : 0;
-        if (icon == 0) {
-            qualityIcon.setVisibility(View.GONE);
-        } else {
-            qualityIcon.setImageResource(icon);
-            qualityIcon.setVisibility(View.VISIBLE);
-        }
+        if (quality != null) quality.setLabel(pb.sourceLabel());
     }
 
     private View buildSlider() {

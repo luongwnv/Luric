@@ -72,7 +72,6 @@ final class LyricsPanel extends HostComponent {
         lyricsLines.setPadding(ui.dp(4), side / 3, ui.dp(4), side * 2 / 3);
         lyricsScroll.addView(lyricsLines);
         progress.addView(lyricsScroll, new FrameLayout.LayoutParams(side, side));
-        cover.setOnClickListener(v -> toggle());
         lyricsScroll.setOnClickListener(v -> toggle());
     }
 
