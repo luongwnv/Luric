@@ -74,15 +74,7 @@ public final class LibraryScreen extends Screen {
         nav.base();
         nav.setHomeShown(true);
         boolean home = category.equals("HOME"), local = category.equals("LOCAL");
-        LinearLayout header = ui.row();
-        header.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0);
-        ui.add(header, ui.icon("hamburger", true, host.menu::show, "Menu"), 40, 48);
-        PlayerIcon logo = ui.icon("logo", true, () -> {
-        }, "Luric");
-        logo.setClickable(false);
-        ui.weighted(header, logo);
-        ui.add(header, ui.icon("search", true, this::showSearch, "Search"), 40, 48);
-        ui.add(root(), header, -1, 56);
+        ui.add(root(), homeHeader(this::showSearch), -1, 56);
         LinearLayout title = ui.row();
         title.setPadding(ui.dp(22), 0, ui.dp(22), 0);
         TextView lib = ui.text(home ? greeting() : countLabel(), 15, Palette.WHITE);

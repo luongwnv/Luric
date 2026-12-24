@@ -18,6 +18,19 @@ public abstract class Screen extends HostComponent {
         return nav.root();
     }
 
+    /** Home's header: menu, centered logo, search. */
+    protected View homeHeader(Runnable search) {
+        LinearLayout header = ui.row();
+        header.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0);
+        ui.add(header, ui.icon("hamburger", true, host.menu::show, "Menu"), 40, 48);
+        View logo = ui.icon("logo", true, () -> {
+        }, "Luric");
+        logo.setClickable(false);
+        ui.weighted(header, logo);
+        ui.add(header, ui.icon("search", true, search, "Search"), 40, 48);
+        return header;
+    }
+
     protected void pageHeader(String title, Runnable action) {
         playerHeader(title, action == null ? null : ui.iconAt("refresh", 1.1f, action, "Refresh"));
     }
