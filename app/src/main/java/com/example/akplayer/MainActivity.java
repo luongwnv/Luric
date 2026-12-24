@@ -51,6 +51,7 @@ public class MainActivity extends Activity implements Playback.Listener {
         if (Build.VERSION.SDK_INT >= 28) getWindow().setNavigationBarDividerColor(Palette.NAV);
         if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        getWindow().getDecorView().addOnLayoutChangeListener((v, l, t, right, b2, ol, ot, or, ob) -> blockEdgeBack());
         host = new ScreenHost(this);
         nav = host.nav;
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
@@ -88,7 +89,17 @@ public class MainActivity extends Activity implements Playback.Listener {
     protected void onResume() {
         super.onResume();
         away = false;
+        blockEdgeBack();
         nav.onResume();
+    }
+
+    // Android honors this along the full height of both edges only for the home screen.
+    private void blockEdgeBack() {
+        if (Build.VERSION.SDK_INT < 29) return;
+        View window = getWindow().getDecorView();
+        window.setSystemGestureExclusionRects(HomeLauncher.isDefault(this)
+                ? java.util.Collections.singletonList(new android.graphics.Rect(0, 0, window.getWidth(), window.getHeight()))
+                : java.util.Collections.emptyList());
     }
 
     @Override
