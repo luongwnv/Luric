@@ -1,6 +1,7 @@
 package com.example.akplayer.ui.drawer;
 
 import android.graphics.Typeface;
+import android.os.Build;
 import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
@@ -54,7 +55,12 @@ public final class SettingsDrawer extends HostComponent {
                 reopen();
             });
         });
+        settingRow(list, "System information", Build.MODEL, () -> {
+            host.drawers.close();
+            nav.navigate(new com.example.akplayer.screens.SystemInfoScreen(host));
+        });
     }
+
 
     private void openPlayback() {
         LinearLayout list = host.drawers.page("PLAYBACK", this::reopen);
