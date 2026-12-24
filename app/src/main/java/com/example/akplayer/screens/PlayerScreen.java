@@ -1,8 +1,9 @@
 package com.example.akplayer.screens;
 
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.os.SystemClock;
@@ -20,6 +21,7 @@ import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.playback.SeekPositionTracker;
 import com.example.akplayer.playback.Song;
 import com.example.akplayer.ui.Format;
+import com.example.akplayer.ui.AdaptiveBackground;
 import com.example.akplayer.ui.ArtView;
 import com.example.akplayer.ui.Palette;
 import com.example.akplayer.playback.Playback;
@@ -34,7 +36,9 @@ public final class PlayerScreen extends Screen {
     private boolean dragging;
     private PlayerIcon playIcon;
     private TextView sourceView;
-    private String shownKey, shownError;
+    private String shownKey, shownError, meltedKey;
+    private Bitmap melted;
+    private AdaptiveBackground background;
 
     private final DimLyrics dim;
 
@@ -119,9 +123,29 @@ public final class PlayerScreen extends Screen {
         return new ArtView(activity, ui.shape(0xff303337, 0));
     }
 
+    private void backdrop(ImageView cover, boolean external) {
+        AdaptiveBackground shown = background = new AdaptiveBackground(melted);
+        nav.setBackdrop(shown);
+        if (external) {
+            meltedKey = null;
+            Bitmap art = cover.getDrawable() instanceof BitmapDrawable ? ((BitmapDrawable) cover.getDrawable()).getBitmap() : null;
+            melted = art == null ? null : AdaptiveBackground.melt(art);
+            shown.change(melted);
+            return;
+        }
+        Song s = pb.currentSong();
+        if (s == null || s.key().equals(meltedKey)) return;
+        images.bitmap(s, ui.dp(40), art -> {
+            if (background != shown) return;
+            meltedKey = art == null ? null : s.key();
+            melted = art == null ? null : AdaptiveBackground.melt(art);
+            shown.change(melted);
+        });
+    }
+
     void layout(ImageView cover, String title, String artist, String source, boolean isPlaying, boolean external, long length, Runnable back, Runnable togglePlayback, Runnable forward, Runnable queueAction) {
         nav.base();
-        root().setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff35393c, Palette.PLAYER_BG, 0xff101215}));
+        backdrop(cover, external);
         LinearLayout header = ui.row();
         header.setPadding(ui.dp(12), 0, ui.dp(12), 0);
         ui.add(header, ui.icon("logo", true, host.menu::show, "Menu"), 48, 48);
@@ -146,7 +170,13 @@ public final class PlayerScreen extends Screen {
         }
         FrameLayout progress = new FrameLayout(activity);
         progress.addView(cover, new FrameLayout.LayoutParams(side, side));
-        if (!external) lyrics.attach(cover, progress, side);
+        if (!external) {
+            lyrics.attach(cover, progress, side);
+            cover.setOnLongClickListener(v -> {
+                nav.navigate(CoverFlowScreen.queue(host));
+                return true;
+            });
+        }
         seek = new SeekBar(activity);
         seek.setContentDescription("Playback position");
         seek.setPadding(0, 0, 0, 0);
@@ -197,11 +227,11 @@ public final class PlayerScreen extends Screen {
         Song s = external ? null : pb.currentSong();
         LinearLayout tools = ui.row();
         tools.setPadding(ui.dp(25), 0, ui.dp(25), 0);
-        ui.weighted(tools, ui.icon(external ? "expand" : "dim", !external, () -> {
+        ui.weighted(tools, ui.icon(external ? "expand" : "dim", false, () -> {
             if (!external) dim.show();
             else nav.external().openExternalApp();
         }, external ? "Source app" : "Dim lyrics"));
-        ui.weighted(tools, ui.icon("plus", !external, () -> {
+        ui.weighted(tools, ui.icon("plus", false, () -> {
             if (!external && s != null) {
                 pb.enqueue(s);
             } else nav.external().unavailable();
@@ -232,7 +262,7 @@ public final class PlayerScreen extends Screen {
             } else nav.external().unavailable();
         }, "Shuffle");
         ui.weighted(tools, shuffle);
-        ui.weighted(tools, ui.icon("more", true, () -> {
+        ui.weighted(tools, ui.icon("more", false, () -> {
             if (external) nav.external().openExternalApp();
             else if (s != null) playerOptions(s);
         }, "Options"));

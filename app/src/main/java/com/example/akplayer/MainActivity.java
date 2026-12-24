@@ -36,7 +36,7 @@ public class MainActivity extends Activity implements Playback.Listener {
         getWindow().setNavigationBarColor(Palette.NAV);
         if (Build.VERSION.SDK_INT >= 28) getWindow().setNavigationBarDividerColor(Palette.NAV);
         if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         host = new ScreenHost(this);
         nav = host.nav;
         applyOrientation();

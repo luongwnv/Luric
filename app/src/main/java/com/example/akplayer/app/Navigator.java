@@ -47,6 +47,7 @@ public final class Navigator {
     private LinearLayout root, navigation;
     private FrameLayout screen;
     private int screenToken, navInset;
+    private boolean backdrop;
     private boolean full, homeScreen, externalScreen, eqScreen, ampScreen, resumedOnce, freshHome;
     private LibraryScreen library;
     private PlayerScreen player;
@@ -121,6 +122,8 @@ public final class Navigator {
         player.resetViews();
         screen = new FrameLayout(activity);
         screen.setBackgroundColor(Palette.BG);
+        backdrop = false;
+        activity.getWindow().setStatusBarColor(Palette.BG);
         LinearLayout shell = ui.column();
         root = ui.column();
         shell.addView(root, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -148,7 +151,7 @@ public final class Navigator {
             boolean keyboard = sysBottom > bottom + ui.dp(80);
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetRight(), keyboard ? sysBottom : 0);
             navigation.setVisibility(keyboard ? View.GONE : View.VISIBLE);
-            int barColor = bottom > 0 && bottom < ui.dp(32) ? Color.TRANSPARENT : Palette.NAV;
+            int barColor = backdrop || bottom > 0 && bottom < ui.dp(32) ? Color.TRANSPARENT : Palette.NAV;
             if (activity.getWindow().getNavigationBarColor() != barColor)
                 activity.getWindow().setNavigationBarColor(barColor);
             if (bottom != navInset || navigation.getPaddingBottom() != bottom) {
@@ -163,6 +166,15 @@ public final class Navigator {
         activity.setContentView(screen);
         activity.getWindow().setBackgroundDrawable(null);
         return root;
+    }
+
+    /** Fills the whole screen, system bars included, until the next screen is built. */
+    public void setBackdrop(android.graphics.drawable.Drawable drawable) {
+        backdrop = true;
+        screen.setBackground(drawable);
+        navigation.setBackground(null);
+        activity.getWindow().setStatusBarColor(Color.TRANSPARENT);
+        activity.getWindow().setNavigationBarColor(Color.TRANSPARENT);
     }
 
     public LinearLayout root() {
@@ -463,6 +475,7 @@ public final class Navigator {
         player.reportError();
         if (full) {
             if (s == null) {
+                if (player.dimVisible()) return;
                 showLibrary();
                 return;
             }

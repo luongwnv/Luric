@@ -1,10 +1,12 @@
 package com.example.akplayer.ui;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 
 /**
  * Simple line and transport icons matching the player's monochrome controls.
@@ -13,6 +15,8 @@ public class PlayerIcon extends View {
     private String icon;
     private float iconScale = 1f;
     private int color;
+    private float glow = 0f;
+    private ValueAnimator glowAnim;
     private final Paint p = new Paint(3);
 
     public PlayerIcon(Context c, String icon, int color, Runnable action, String description) {
@@ -20,7 +24,36 @@ public class PlayerIcon extends View {
         this.icon = icon;
         this.color = color;
         setContentDescription(description);
-        setOnClickListener(v -> action.run());
+        setOnClickListener(v -> {
+            action.run();
+            pulse();
+        });
+    }
+
+    // A tap brightens the icon, then eases back to its resting colour.
+    private void pulse() {
+        glow = 1f;
+        fade();
+    }
+
+    private void fade() {
+        if (glowAnim != null) glowAnim.cancel();
+        glowAnim = ValueAnimator.ofFloat(glow, 0f);
+        glowAnim.setStartDelay(60);
+        glowAnim.setDuration(360);
+        glowAnim.setInterpolator(new DecelerateInterpolator());
+        glowAnim.addUpdateListener(a -> {
+            glow = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        glowAnim.start();
+    }
+
+    private static int blend(int from, int to, float t) {
+        int fr = (from >> 16) & 0xff, fg = (from >> 8) & 0xff, fb = from & 0xff;
+        int tr = (to >> 16) & 0xff, tg = (to >> 8) & 0xff, tb = to & 0xff;
+        int r = (int) (fr + (tr - fr) * t), g = (int) (fg + (tg - fg) * t), b = (int) (fb + (tb - fb) * t);
+        return 0xff000000 | (r << 16) | (g << 8) | b;
     }
 
     public void setColor(int value) {
@@ -57,13 +90,25 @@ public class PlayerIcon extends View {
     }
 
     @Override
+    public void setPressed(boolean pressed) {
+        super.setPressed(pressed);
+        if (pressed) {
+            if (glowAnim != null) glowAnim.cancel();
+            glow = 1f;
+            invalidate();
+        } else {
+            fade();
+        }
+    }
+
+    @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         canvas.save();
         canvas.translate(getWidth() / 2f, getHeight() / 2f);
         float scale = Math.min(getWidth(), getHeight()) / 48f * iconScale;
         canvas.scale(scale, scale);
-        p.setColor(color);
+        p.setColor(glow <= 0f ? color : blend(color, color == Palette.PLAYER_TEXT ? 0xffffffff : Palette.PLAYER_TEXT, glow));
         p.setStrokeWidth(1.7f);
         p.setStrokeCap(Paint.Cap.SQUARE);
         p.setStrokeJoin(Paint.Join.ROUND);
@@ -351,6 +396,11 @@ public class PlayerIcon extends View {
                 path.lineTo(6, -3);
                 canvas.drawPath(path, p);
                 break;
+            case "covers":
+                canvas.drawRect(-6, -7, 6, 7, p);
+                canvas.drawLine(-10, -5, -10, 5, p);
+                canvas.drawLine(10, -5, 10, 5, p);
+                break;
             case "expand":
                 canvas.drawRect(-9, -9, 9, 9, p);
                 canvas.drawLine(-6, -6, 4, 4, p);
@@ -358,14 +408,12 @@ public class PlayerIcon extends View {
                 canvas.drawLine(4, 4, -1, 4, p);
                 break;
             case "dim": {
-                p.setStyle(Paint.Style.FILL);
-                int moon = canvas.saveLayer(-12, -12, 12, 12, null);
-                canvas.drawCircle(0, 0, 9, p);
-                p.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
-                canvas.drawCircle(5f, -3.5f, 8.2f, p);
-                p.setXfermode(null);
-                canvas.restoreToCount(moon);
-                p.setStyle(Paint.Style.STROKE);
+                Path crescent = new Path();
+                crescent.addCircle(0, 0, 9, Path.Direction.CW);
+                Path cut = new Path();
+                cut.addCircle(5f, -3.5f, 8.2f, Path.Direction.CW);
+                crescent.op(cut, Path.Op.DIFFERENCE);
+                canvas.drawPath(crescent, p);
                 break;
             }
             case "q_sd":
