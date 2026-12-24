@@ -40,8 +40,8 @@ import java.util.function.Consumer;
 
 /** The other apps, shown the way the user picked: one at a time, in pages, as a grid or as a list. */
 public final class AppsScreen extends Screen {
-    private static final String VIEW = "apps_view";
-    private static final String[][] VIEWS = {
+    public static final String VIEW = "apps_view";
+    public static final String[][] VIEWS = {
             {"SWIPE", "Swipe", "One large icon at a time"},
             {"PAGES", "Pages", "A grid that turns sideways"},
             {"GRID", "Grid", "A grid that scrolls down"},
@@ -50,6 +50,7 @@ public final class AppsScreen extends Screen {
 
     private String query = "";
     private FrameLayout body;
+    private FrameLayout top;
     private EditText input;
     private List<App> shown = new ArrayList<>();
     private App last;
@@ -61,6 +62,11 @@ public final class AppsScreen extends Screen {
 
     private String view() {
         return host.prefs.getString(VIEW, "SWIPE");
+    }
+
+    public void onViewChanged() {
+        lastPage = 0;
+        fill();
     }
 
     @Override
@@ -87,12 +93,41 @@ public final class AppsScreen extends Screen {
     }
 
     private void topBar() {
+        top = new FrameLayout(activity);
+        ui.add(root(), top, -1, 56);
+        if (query.isEmpty()) showHeader();
+        else showSearch();
+    }
+
+    private void showHeader() {
+        input = null;
+        top.removeAllViews();
+        top.addView(homeHeader(() -> {
+            showSearch();
+            input.requestFocus();
+            EditText field = input;
+            field.postDelayed(() -> keyboard().showSoftInput(field, 0), 100);
+        }));
+    }
+
+    /** Puts the header back when the search field is open; false when there was nothing to close. */
+    public boolean closeSearch() {
+        if (input == null) return false;
+        hideKeyboard();
+        boolean filtered = !query.isEmpty();
+        query = "";
+        showHeader();
+        if (filtered) fill();
+        return true;
+    }
+
+    private void showSearch() {
         LinearLayout h = ui.row();
-        h.setPadding(ui.dp(12), ui.dp(10), ui.dp(6), ui.dp(6));
+        h.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), 0);
         LinearLayout bar = ui.row();
         bar.setBackground(ui.shape(Palette.PANEL, 22));
         bar.setPadding(ui.dp(2), 0, ui.dp(2), 0);
-        PlayerIcon back = ui.icon("back", true, nav::back, "Back");
+        PlayerIcon back = ui.icon("back", true, this::closeSearch, "Back");
         back.setIconScale(.8f);
         bar.addView(back, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         input = new EditText(activity);
@@ -111,9 +146,8 @@ public final class AppsScreen extends Screen {
         clear.setIconScale(.8f);
         bar.addView(clear, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         h.addView(bar, new LinearLayout.LayoutParams(0, ui.dp(44), 1));
-        ui.add(h, ui.icon("grid", true, this::chooseView, "Change view"), 48, 48);
-        ui.add(root(), h, -1, 60);
-        ui.divider(root());
+        top.removeAllViews();
+        top.addView(h);
         input.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
@@ -133,16 +167,6 @@ public final class AppsScreen extends Screen {
         // Keeps the keyboard down until the field is tapped.
         root().setFocusableInTouchMode(true);
         root().requestFocus();
-    }
-
-    private void chooseView() {
-        hideKeyboard();
-        LinearLayout list = host.drawers.open("VIEW");
-        for (String[] v : VIEWS)
-            host.drawers.choice(list, v[1], v[2], v[0].equals(view()), () -> {
-                host.prefs.edit().putString(VIEW, v[0]).apply();
-                fill();
-            });
     }
 
     private void fill() {
@@ -326,7 +350,6 @@ public final class AppsScreen extends Screen {
 
     private View list() {
         Rows rows = new Rows(ui, images);
-        rows.header(shown.size() + (shown.size() == 1 ? " app" : " apps"));
         for (App a : shown)
             rows.item(a.label, a.version, new BitmapDrawable(activity.getResources(), a.thumb), () -> open(a), () -> details(a));
         ListView list = rows.listView();
@@ -347,8 +370,11 @@ public final class AppsScreen extends Screen {
         });
     }
 
+    private InputMethodManager keyboard() {
+        return (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+    }
+
     private void hideKeyboard() {
-        InputMethodManager im = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (im != null) im.hideSoftInputFromWindow(input.getWindowToken(), 0);
+        if (input != null) keyboard().hideSoftInputFromWindow(input.getWindowToken(), 0);
     }
 }

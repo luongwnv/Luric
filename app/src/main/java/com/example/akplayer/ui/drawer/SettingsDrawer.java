@@ -14,6 +14,7 @@ import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.LyricsSource;
 import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.playback.Playback;
+import com.example.akplayer.screens.AppsScreen;
 import com.example.akplayer.ui.Palette;
 import com.example.akplayer.ui.PlayerIcon;
 
@@ -87,10 +88,22 @@ public final class SettingsDrawer extends HostComponent {
             openLauncher();
             chooseHome();
         });
-        if (on) settingRow(page, "Home app", "Choose Luric or another launcher", this::chooseHome);
+        if (on) {
+            settingRow(page, "Home app", "Choose Luric or another launcher", this::chooseHome);
+            String view = host.prefs.getString(AppsScreen.VIEW, "SWIPE");
+            settingRow(page, "Apps view", appsViewLabel(view), () -> optionsPage("APPS VIEW", AppsScreen.VIEWS, view, v -> {
+                host.prefs.edit().putString(AppsScreen.VIEW, v).apply();
+                nav.onAppsViewChanged();
+            }, null, this::openLauncher));
+        }
         TextView info = ui.text("Turning this on opens the system page where you choose Luric. Your other launcher stays installed, so you can switch back there at any time.", 13, Palette.MUTED);
         info.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(16));
         ui.add(page, info, -1, -2);
+    }
+
+    private static String appsViewLabel(String view) {
+        for (String[] v : AppsScreen.VIEWS) if (v[0].equals(view)) return v[1];
+        return AppsScreen.VIEWS[0][1];
     }
 
     private void chooseHome() {

@@ -269,6 +269,8 @@ public final class Navigator {
             host.drawers.back();
             return;
         }
+        if (currentScreen instanceof com.example.akplayer.screens.AppsScreen
+                && ((com.example.akplayer.screens.AppsScreen) currentScreen).closeSearch()) return;
         if (currentScreen instanceof SearchScreen || currentScreen instanceof SearchResultsScreen) {
             while (!backStack.isEmpty() && (backStack.peek() instanceof SearchScreen || backStack.peek() instanceof SearchResultsScreen))
                 backStack.pop();
@@ -292,6 +294,11 @@ public final class Navigator {
     }
 
     // Rebuilds the visible screen in place (e.g. after a rotation) so each gets its orientation layout.
+    public void onAppsViewChanged() {
+        if (currentScreen instanceof com.example.akplayer.screens.AppsScreen)
+            ((com.example.akplayer.screens.AppsScreen) currentScreen).onViewChanged();
+    }
+
     public void relayout() {
         if (host.drawers.isOpen()) host.drawers.close();
         if (currentScreen != null) currentScreen.show();
