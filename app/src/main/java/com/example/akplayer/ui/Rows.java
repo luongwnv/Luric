@@ -17,10 +17,11 @@ import com.example.akplayer.playback.ImageLoader;
 import com.example.akplayer.playback.Song;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public final class Rows extends BaseAdapter {
-    private static final int ROW_HEADER = 0, ROW_ITEM = 1;
+    private static final int ROW_HEADER = 0, ROW_ITEM = 1, ROW_TILES = 2;
 
     private static final class Row {
         int kind;
@@ -29,6 +30,27 @@ public final class Rows extends BaseAdapter {
         Runnable click, more;
         View view;
         java.util.function.Supplier<View> make;
+        List<Tile> tiles;
+        int columns;
+    }
+
+    /** A large cover with its title and subtitle, standing for a group of songs. */
+    public static final class Tile {
+        final String title, sub;
+        final List<Song> songs;
+        final Runnable click;
+
+        public Tile(String title, String sub, List<Song> songs, Runnable click) {
+            this.title = title;
+            this.sub = sub;
+            this.songs = songs;
+            this.click = click;
+        }
+
+        boolean playing() {
+            if (playingKey != null) for (Song s : songs) if (playingKey.equals(s.key())) return true;
+            return false;
+        }
     }
 
     private static final class Holder {
@@ -92,7 +114,7 @@ public final class Rows extends BaseAdapter {
 
     @Override
     public int getViewTypeCount() {
-        return 2;
+        return 3;
     }
 
     @Override
@@ -117,6 +139,7 @@ public final class Rows extends BaseAdapter {
             t.setText(r.title);
             return t;
         }
+        if (r.kind == ROW_TILES) return tilesView(r, convert);
         View v = convert != null && convert.getTag() instanceof Holder ? convert : itemView();
         Holder h = (Holder) v.getTag();
         h.title.setText(r.title);
@@ -177,6 +200,66 @@ public final class Rows extends BaseAdapter {
         r.click = click;
         r.more = more;
         items.add(r);
+    }
+
+    public void tiles(List<Tile> all, int columns) {
+        for (int i = 0; i < all.size(); i += columns) {
+            Row r = new Row();
+            r.kind = ROW_TILES;
+            r.tiles = all.subList(i, Math.min(all.size(), i + columns));
+            r.columns = columns;
+            items.add(r);
+        }
+    }
+
+    private View tilesView(Row r, View convert) {
+        LinearLayout line = convert instanceof LinearLayout && ((LinearLayout) convert).getChildCount() == r.columns
+                ? (LinearLayout) convert : tileLine(r.columns);
+        int side = (ui.context().getResources().getDisplayMetrics().widthPixels - ui.dp(24)) / r.columns - ui.dp(16);
+        for (int i = 0; i < r.columns; i++) {
+            LinearLayout cell = (LinearLayout) line.getChildAt(i);
+            boolean used = i < r.tiles.size();
+            cell.setVisibility(used ? View.VISIBLE : View.INVISIBLE);
+            if (!used) continue;
+            Tile tile = r.tiles.get(i);
+            ImageView art = (ImageView) cell.getChildAt(0);
+            art.getLayoutParams().height = side;
+            images.load(art, tile.songs.get(0), side);
+            TextView title = (TextView) cell.getChildAt(1);
+            title.setText(tile.title);
+            title.setTextColor(tile.playing() ? Palette.PLAYER_TEXT : Palette.WHITE);
+            ((TextView) cell.getChildAt(2)).setText(tile.sub);
+            cell.setOnClickListener(x -> tile.click.run());
+        }
+        return line;
+    }
+
+    private LinearLayout tileLine(int columns) {
+        LinearLayout line = ui.row();
+        line.setPadding(ui.dp(12), 0, ui.dp(12), 0);
+        for (int i = 0; i < columns; i++) {
+            LinearLayout cell = ui.column();
+            cell.setPadding(ui.dp(8), ui.dp(8), ui.dp(8), ui.dp(10));
+            cell.setBackground(ui.pressable());
+            ImageView art = new ImageView(ui.context());
+            art.setBackground(ui.shape(0xff29282a, 2));
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            cell.addView(art, new LinearLayout.LayoutParams(-1, 0));
+            TextView title = ui.text("", 16, Palette.WHITE);
+            title.setTypeface(null, android.graphics.Typeface.BOLD);
+            title.setSingleLine();
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(0, ui.dp(9), 0, 0);
+            cell.addView(title, new LinearLayout.LayoutParams(-1, -2));
+            TextView sub = ui.text("", 13, Palette.MUTED);
+            sub.setSingleLine();
+            sub.setEllipsize(TextUtils.TruncateAt.END);
+            sub.setPadding(0, ui.dp(2), 0, 0);
+            cell.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+            line.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        line.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
+        return line;
     }
 
     public void view(View v) {
