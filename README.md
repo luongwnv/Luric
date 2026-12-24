@@ -13,15 +13,14 @@
 
 ---
 
-## What's new in 1.0.6
+## What's new in 1.0.7
 
-- Choose a cover and its CD case flips over, then opens into the player or the album.
-- The background follows the colors of the cover you are on while you browse.
-- Song covers show their quality logo and format before you play them.
-- Volume keys raise a tent of light inside the app, with the level, a scale and a slider you can drag.
-- Lyrics open from the lyrics button only, and dim lyrics fills the whole screen again.
+- A new icon and logo: a folded M in white and red.
+- Albums in Downloads and Local show as large covers, two to a row.
+- A shorter menu, without the pages the Home tabs already open.
+- The sleep timer is now in Settings and shows the time left.
 
-See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.6) for everything that changed.
+See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.7) for everything that changed.
 
 ## Why Luric
 
@@ -77,7 +76,7 @@ See what plays next, with moving bars on the song that's playing, jump to any so
 </p>
 
 ### Your library
-Your library is one tap away in the tabs on Home, and the queue, equalizer and settings in the menu, which opens from the app logo. Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
+Your library is one tap away in the tabs on Home, and the queue, equalizer and settings in the menu, which opens from the app logo. Play the music stored on your player by song, album or artist. Albums show as large covers, two to a row. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
 
 <p align="center">
   <img src="docs/screenshots/1.0.2/15-menu.png" alt="Menu" width="32%">
@@ -117,7 +116,7 @@ See the [extension format](docs/EXTENSIONS.md) to publish a repository or provid
 
 ## Getting started
 
-1. Download **luric-1.0.6.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+1. Download **luric-1.0.7.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
 2. If asked, allow installing apps from this source, then tap **Install**.
 3. Open Luric and allow access to your music to see your local library.
 4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.
