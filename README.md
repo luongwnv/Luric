@@ -13,14 +13,14 @@
 
 ---
 
-## What's new in 1.0.4
+## What's new in 1.0.5
 
-- Dim lyrics: a calm, dark screen that shows only the lyrics. Tap the moon in the player to turn it on, and slide to unlock to leave.
-- Dim lyrics can turn on by itself after a set idle time, anywhere in the app while music plays, follow your lyric translations, and its brightness is adjustable.
-- Add your own songs to Downloads: pin a track from your player to the Downloads tab, with its quality badge and full file details.
-- Settings are grouped into Playback, Lyrics and Dim lyrics, each on its own page, so the list stays short.
+- Cover browsing: swipe through your songs or albums as a row of CD cases, from the new icon next to Play all.
+- Hold the artwork in the player to swipe through the songs in your queue the same way.
+- Adaptive background: the player takes its colors from the artwork and fades to black towards the controls.
+- System information: your player's details and how much space music takes on each storage, with the number of tracks.
 
-See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.4) for everything that changed.
+See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.5) for everything that changed.
 
 ## Why Luric
 
@@ -55,7 +55,10 @@ Pick any of 69 countries, or Global, and see its top artists, trending videos an
 </p>
 
 ### Now playing
-Large artwork or synced lyrics that follow the song line by line, with the current words lit up as they are sung. Long titles scroll so you can read them in full, and play, skip, shuffle, repeat, favorite and add to playlist are all on one screen.
+Large artwork or synced lyrics that follow the song line by line, with the current words lit up as they are sung. Long titles scroll so you can read them in full, and play, skip, shuffle, repeat, favorite and add to playlist are all on one screen. The background takes its colors from the artwork and changes with every song.
+
+### Cover browsing
+Swipe through your songs or albums as a row of CD cases, with a slider to move quickly through a big library. Open it with the icon next to Play all in Downloads and Local, or hold the artwork in the player to browse the queue.
 
 ### Dim lyrics
 Tap the moon on the player for a calm, dark screen that shows only the lyrics, with the song, a quality badge and your chosen translation. Slide to unlock to leave. It can turn on by itself after a set idle time, anywhere in the app while music plays, and its brightness is yours to set, so the words stay readable in the dark without draining the battery.
@@ -104,12 +107,13 @@ The mini player keeps the music going while you browse. Tap a song to play it, a
 - Community extensions for search, downloads and lyrics, with repository management and provider priority
 - Song cache size for smoother playback
 - Sleep timer to stop the music after a set time
+- System information: device details, and the space and tracks on each storage
 
 See the [extension format](docs/EXTENSIONS.md) to publish a repository or provider manifest.
 
 ## Getting started
 
-1. Download **luric-1.0.4.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
+1. Download **luric-1.0.5.apk** from the [latest release](https://github.com/luongwnv/Luric/releases/latest) and open it on your player.
 2. If asked, allow installing apps from this source, then tap **Install**.
 3. Open Luric and allow access to your music to see your local library.
 4. To control other music apps from Luric, turn on Luric in **Settings > Apps & notifications > Special app access > Notification access**.
