@@ -17,21 +17,7 @@ public final class MenuDrawer extends HostComponent {
         host.drawers.item(list, "Home", () -> {
             nav.showCategory("HOME");
         });
-        host.drawers.item(list, "Local music", () -> {
-            nav.showCategory("LOCAL");
-        });
-        host.drawers.item(list, "Favorites", () -> {
-            nav.showCategory("FAVORITES");
-        });
-        host.drawers.item(list, "Playlists", () -> {
-            nav.showCategory("PLAYLISTS");
-        });
-        host.drawers.item(list, "Downloads", () -> {
-            nav.showCategory("DOWNLOADS");
-        });
-        host.drawers.item(list, "Search", () -> nav.openOnlineSearch(""));
         host.drawers.item(list, "Queue", host.queue::show);
-        host.drawers.item(list, "Sleep timer" + (pb.sleepLabel() == null ? "" : "  -  " + pb.sleepLabel()), host.sleepTimer::show);
         host.drawers.item(list, "Playing from other apps", nav::showExternal);
         host.drawers.item(list, "Equalizer", nav::showEqualizer);
         host.drawers.item(list, "AMP", nav::showAmp);

@@ -68,7 +68,7 @@ Turn the volume while Luric is open and a tent of light rises with the level, ma
 Tap the moon on the player for a calm, dark screen that shows only the lyrics, with the song, a quality badge and your chosen translation. Slide to unlock to leave. It can turn on by itself after a set idle time, anywhere in the app while music plays, and its brightness is yours to set, so the words stay readable in the dark without draining the battery.
 
 ### Queue and song options
-See what plays next, with moving bars on the song that's playing, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, set a sleep timer, or go to its album or artist.
+See what plays next, with moving bars on the song that's playing, jump to any song, and hold a long title to read it. Every song has quick options to start a radio, download it, add it to a playlist or favorites, or go to its album or artist.
 
 <p align="center">
   <img src="docs/screenshots/1.0.2/02-now-playing-lyrics.png" alt="Now playing with lyrics" width="32%">
@@ -77,7 +77,7 @@ See what plays next, with moving bars on the song that's playing, jump to any so
 </p>
 
 ### Your library
-Everything is one tap away in the menu, which opens from the app logo. Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
+Your library is one tap away in the tabs on Home, and the queue, equalizer and settings in the menu, which opens from the app logo. Play the music stored on your player by song, album or artist. Save the songs you love to Favorites, build your own playlists, and download single songs, whole albums or playlists for offline listening, with progress shown in the status bar. Downloaded songs keep their artwork and lyrics, so nothing goes missing without a connection.
 
 <p align="center">
   <img src="docs/screenshots/1.0.2/15-menu.png" alt="Menu" width="32%">
@@ -110,7 +110,7 @@ The mini player keeps the music going while you browse. Tap a song to play it, a
 - Dim lyrics: brightness, and how long before it turns on by itself
 - Community extensions for search, downloads and lyrics, with repository management and provider priority
 - Song cache size for smoother playback
-- Sleep timer to stop the music after a set time
+- Sleep timer in Settings to stop the music after a set time
 - System information: device details, and the space and tracks on each storage
 
 See the [extension format](docs/EXTENSIONS.md) to publish a repository or provider manifest.

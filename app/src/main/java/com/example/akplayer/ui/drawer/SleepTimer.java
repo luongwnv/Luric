@@ -14,8 +14,8 @@ public final class SleepTimer extends HostComponent {
         super(host);
     }
 
-    public void show() {
-        LinearLayout list = host.drawers.open("SLEEP TIMER");
+    public void show(Runnable back) {
+        LinearLayout list = host.drawers.page("SLEEP TIMER", back);
         String current = pb.sleepLabel();
         if (current != null) {
             TextView info = ui.text("Stops in " + current.toLowerCase(Locale.ROOT), 14, Palette.MUTED);
