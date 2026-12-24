@@ -184,7 +184,7 @@ public final class Drawers {
             if (appName().equals(title)) close();
             else host.menu.show();
         }, "Menu"), 48, 48);
-        TextView heading = ui.text(title.toUpperCase(java.util.Locale.ROOT), 14, Palette.PLAYER_TEXT);
+        TextView heading = ui.text(appName().equals(title) ? "" : title.toUpperCase(java.util.Locale.ROOT), 14, Palette.PLAYER_TEXT);
         heading.setGravity(Gravity.CENTER);
         heading.setSingleLine();
         heading.setEllipsize(TextUtils.TruncateAt.END);
