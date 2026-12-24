@@ -20,6 +20,7 @@ import com.example.akplayer.online.ExtensionManager;
 import com.example.akplayer.playback.LocalLibrary;
 import com.example.akplayer.playback.Playback;
 import com.example.akplayer.ui.Palette;
+import com.example.akplayer.ui.VolumeOverlay;
 
 public class MainActivity extends Activity implements Playback.Listener {
     public static final String SHOW_PLAYER = "com.example.akplayer.SHOW_PLAYER";
@@ -27,6 +28,7 @@ public class MainActivity extends Activity implements Playback.Listener {
     private ScreenHost host;
     private Navigator nav;
     private int orientation;
+    private VolumeOverlay volume;
 
     @Override
     public void onCreate(Bundle b) {
@@ -39,6 +41,8 @@ public class MainActivity extends Activity implements Playback.Listener {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         host = new ScreenHost(this);
         nav = host.nav;
+        setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
+        volume = new VolumeOverlay(this, host.ui);
         applyOrientation();
         host.pb.addListener(this);
         host.library.loadFavorites();
@@ -148,6 +152,17 @@ public class MainActivity extends Activity implements Playback.Listener {
         return super.dispatchTouchEvent(event);
     }
 
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        int key = event.getKeyCode();
+        boolean up = key == android.view.KeyEvent.KEYCODE_VOLUME_UP;
+        if (!up && key != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event);
+        if (event.getAction() != android.view.KeyEvent.ACTION_DOWN) return true;
+        com.example.akplayer.online.UserActivity.touched();
+        return volume.step(up ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER)
+                || super.dispatchKeyEvent(event);
+    }
+
     private boolean handleSessionGrant(Intent intent) {
         Uri uri = intent == null ? null : intent.getData();
         if (uri == null || !"spotiflac".equalsIgnoreCase(uri.getScheme())
@@ -172,6 +187,7 @@ public class MainActivity extends Activity implements Playback.Listener {
 
     @Override
     protected void onDestroy() {
+        volume.release();
         host.library.release();
         host.net.shutdownNow();
         host.pb.removeListener(this);

@@ -18,6 +18,7 @@
 - Choose a cover and its CD case flips over, then opens into the player or the album.
 - The background follows the colors of the cover you are on while you browse.
 - Song covers show their quality logo and format before you play them.
+- Volume keys raise a tent of light inside the app, with the level, a scale and a slider you can drag.
 - Lyrics open from the lyrics button only, and dim lyrics fills the whole screen again.
 
 See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.6) for everything that changed.
@@ -59,6 +60,9 @@ Large artwork or synced lyrics that follow the song line by line, with the curre
 
 ### Cover browsing
 Swipe through your songs or albums as a row of CD cases, with a slider to move quickly through a big library. Open it with the icon next to Play all in Downloads and Local, or hold the artwork in the player to browse the queue. The background follows each cover, songs show their quality, and the cover you choose flips open.
+
+### Volume
+Turn the volume while Luric is open and a tent of light rises with the level, marked up to your player's own maximum. Drag up or down to change it quickly, or tap minus and plus for a single step.
 
 ### Dim lyrics
 Tap the moon on the player for a calm, dark screen that shows only the lyrics, with the song, a quality badge and your chosen translation. Slide to unlock to leave. It can turn on by itself after a set idle time, anywhere in the app while music plays, and its brightness is yours to set, so the words stay readable in the dark without draining the battery.
