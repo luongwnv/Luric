@@ -34,6 +34,7 @@ public final class SettingsDrawer extends HostComponent {
 
     private void settingsPage(LinearLayout list) {
         settingRow(list, "Playback", "Quality, crossfade, volume, silence", this::openPlayback);
+        settingRow(list, "Sleep timer", pb.sleepLabel() == null ? "Off" : pb.sleepLabel(), () -> host.sleepTimer.show(this::reopen));
         settingRow(list, "Lyrics", "Source and translation", this::openLyrics);
         settingRow(list, "Dim lyrics", "Ambient screen, brightness, auto", this::openDim);
         settingRow(list, "Screen orientation", orientationLabel(), () -> optionsPage("SCREEN ORIENTATION", new String[][]{
