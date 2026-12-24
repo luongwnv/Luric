@@ -284,7 +284,7 @@ public final class Navigator {
             return;
         }
         if (full || externalScreen || ampScreen || eqScreen || !homeScreen) showLibrary();
-        else activity.moveTaskToBack(true);
+        else if (!HomeLauncher.isDefault(activity)) activity.moveTaskToBack(true);
     }
 
     public void showLibrary() {
@@ -347,6 +347,10 @@ public final class Navigator {
 
     public void showAmp() {
         amp.show();
+    }
+
+    public void openApps() {
+        navigate(new com.example.akplayer.screens.AppsScreen(host));
     }
 
     public void openMoods() {

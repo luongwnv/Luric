@@ -9,7 +9,11 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <queries><package android:name="com.fiio.fiioeq" /></queries>
+    <queries>
+        <package android:name="com.fiio.fiioeq" />
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+        <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
+    </queries>
     <application android:requestLegacyExternalStorage="true" android:icon="@drawable/ic_launcher" android:theme="@style/Luric" android:label="Luric" android:usesCleartextTraffic="false">
         <profileable android:shell="true" />
         <service android:name=".eq.SystemEqualizerService" android:exported="false" android:foregroundServiceType="specialUse">
@@ -33,5 +37,12 @@
                 <data android:scheme="spotiflac" android:host="session-grant" />
             </intent-filter>
         </activity>
+        <activity-alias android:name=".HomeActivity" android:targetActivity=".MainActivity" android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

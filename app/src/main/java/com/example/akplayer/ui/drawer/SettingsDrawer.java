@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.example.akplayer.app.HomeLauncher;
 import com.example.akplayer.app.HostComponent;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.online.LyricsSource;
@@ -42,6 +43,7 @@ public final class SettingsDrawer extends HostComponent {
             host.prefs.edit().putString("orientation", v).apply();
             ((com.example.akplayer.MainActivity) host.activity).applyOrientation();
         }, "This device has no rotation sensor, so choose the orientation here.", this::reopen));
+        settingRow(list, "Launcher", launcherLabel(), this::openLauncher);
         settingRow(list, "Extensions", ExtensionManager.installed().size() + " installed", host.extensions::show);
         long usedMb = pb.cacheUsedBytes() / (1024 * 1024);
         settingRow(list, "Song cache", usedMb + " MB of 1024 MB used", () -> {
@@ -61,6 +63,38 @@ public final class SettingsDrawer extends HostComponent {
         });
     }
 
+
+    private String launcherLabel() {
+        return !HomeLauncher.isEnabled(activity) ? "Off" : HomeLauncher.isDefault(activity) ? "Luric is the home screen" : "On, not chosen as the home app yet";
+    }
+
+    private void openLauncher() {
+        LinearLayout page = host.drawers.page("LAUNCHER", this::reopen);
+        boolean on = HomeLauncher.isEnabled(activity);
+        optionRow(page, "Off", "Luric stays a normal app", !on, () -> {
+            if (!on) {
+                reopen();
+                return;
+            }
+            // Android closes the home entry along with the setting, so Luric reopens as a normal app.
+            HomeLauncher.setEnabled(activity, false);
+            activity.startActivity(new android.content.Intent(activity, com.example.akplayer.MainActivity.class)
+                    .setAction(android.content.Intent.ACTION_MAIN).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        });
+        optionRow(page, "On", "The Home button opens Luric, and Apps appears in the menu", on, () -> {
+            HomeLauncher.setEnabled(activity, true);
+            openLauncher();
+            chooseHome();
+        });
+        if (on) settingRow(page, "Home app", "Choose Luric or another launcher", this::chooseHome);
+        TextView info = ui.text("Turning this on opens the system page where you choose Luric. Your other launcher stays installed, so you can switch back there at any time.", 13, Palette.MUTED);
+        info.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), ui.dp(16));
+        ui.add(page, info, -1, -2);
+    }
+
+    private void chooseHome() {
+        if (!HomeLauncher.choose(activity)) host.toast("Press Home and choose Luric");
+    }
 
     private void openPlayback() {
         LinearLayout list = host.drawers.page("PLAYBACK", this::reopen);

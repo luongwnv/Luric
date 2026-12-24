@@ -396,6 +396,10 @@ public class PlayerIcon extends View {
                 path.lineTo(6, -3);
                 canvas.drawPath(path, p);
                 break;
+            case "grid":
+                for (int gx = -8; gx <= 2; gx += 10)
+                    for (int gy = -8; gy <= 2; gy += 10) canvas.drawRect(gx, gy, gx + 6, gy + 6, p);
+                break;
             case "covers":
                 canvas.drawRect(-6, -7, 6, 7, p);
                 canvas.drawLine(-10, -5, -10, 5, p);

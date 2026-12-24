@@ -71,7 +71,8 @@ public final class ScreenHost {
 
     public ScreenHost(Activity activity) {
         this.activity = activity;
-        prefs = activity.getPreferences(0);
+        // Named outright: getPreferences() would pick another file when opened through the home entry.
+        prefs = activity.getSharedPreferences("MainActivity", 0);
         PageCache.init(activity);
         ExtensionManager.init(activity);
         YouTube.setChartCountry(prefs.getString(CHART_COUNTRY, null));

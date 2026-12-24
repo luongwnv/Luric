@@ -3,6 +3,7 @@ package com.example.akplayer.ui.drawer;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.example.akplayer.app.HomeLauncher;
 import com.example.akplayer.app.HostComponent;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.ui.Palette;
@@ -17,6 +18,7 @@ public final class MenuDrawer extends HostComponent {
         host.drawers.item(list, "Home", () -> {
             nav.showCategory("HOME");
         });
+        if (HomeLauncher.isEnabled(host.activity)) host.drawers.item(list, "Apps", nav::openApps);
         host.drawers.item(list, "Local music", () -> {
             nav.showCategory("LOCAL");
         });

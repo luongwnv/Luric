@@ -10,9 +10,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 
+import java.lang.ref.WeakReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.example.akplayer.app.HomeLauncher;
 import com.example.akplayer.app.Navigator;
 import com.example.akplayer.app.ScreenHost;
 import com.example.akplayer.eq.SystemEqualizerService;
@@ -27,12 +29,22 @@ public class MainActivity extends Activity implements Playback.Listener {
     public static final String SHOW_DOWNLOADS = "com.example.akplayer.SHOW_DOWNLOADS";
     private ScreenHost host;
     private Navigator nav;
+    private static WeakReference<MainActivity> live;
+    private boolean away;
     private int orientation;
     private VolumeOverlay volume;
 
     @Override
     public void onCreate(Bundle b) {
         super.onCreate(b);
+        if (HomeLauncher.redirect(this)) {
+            finish();
+            return;
+        }
+        MainActivity earlier = live == null ? null : live.get();
+        if (earlier != null && !earlier.isDestroyed()) earlier.finishAndRemoveTask();
+        live = new WeakReference<>(this);
+        Intent asked = HomeLauncher.unwrap(getIntent());
         orientation = getResources().getConfiguration().orientation;
         getWindow().setStatusBarColor(Palette.BG);
         getWindow().setNavigationBarColor(Palette.NAV);
@@ -49,11 +61,11 @@ public class MainActivity extends Activity implements Playback.Listener {
         nav.equalizer().bind();
         nav.showLibrary();
         host.library.request();
-        if (SystemEqualizerService.SHOW_EQ.equals(getIntent().getAction())) nav.showEqualizer();
-        else if (SHOW_PLAYER.equals(getIntent().getAction()) && host.pb.currentSong() != null)
+        if (SystemEqualizerService.SHOW_EQ.equals(asked.getAction())) nav.showEqualizer();
+        else if (SHOW_PLAYER.equals(asked.getAction()) && host.pb.currentSong() != null)
             nav.showPlayer();
-        else if (SHOW_DOWNLOADS.equals(getIntent().getAction())) nav.showCategory("DOWNLOADS");
-        handleSessionGrant(getIntent());
+        else if (SHOW_DOWNLOADS.equals(asked.getAction())) nav.showCategory("DOWNLOADS");
+        handleSessionGrant(asked);
         nav.startTicking();
     }
 
@@ -75,7 +87,14 @@ public class MainActivity extends Activity implements Playback.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        away = false;
         nav.onResume();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        away = true;
     }
 
     @Override
@@ -112,8 +131,17 @@ public class MainActivity extends Activity implements Playback.Listener {
     }
 
     @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
+    protected void onNewIntent(Intent incoming) {
+        super.onNewIntent(incoming);
+        if (HomeLauncher.isHomePress(incoming)) {
+            // Coming back from another app keeps the page that was open; pressing Home again goes to the first one.
+            if (!away && !nav.player().dimVisible()) {
+                if (host.drawers.isOpen()) host.drawers.close();
+                nav.goHome();
+            }
+            return;
+        }
+        Intent intent = HomeLauncher.unwrap(incoming);
         setIntent(intent);
         if (handleSessionGrant(intent)) return;
         if (SystemEqualizerService.SHOW_EQ.equals(intent.getAction())) nav.showEqualizer();
@@ -187,6 +215,10 @@ public class MainActivity extends Activity implements Playback.Listener {
 
     @Override
     protected void onDestroy() {
+        if (host == null) {
+            super.onDestroy();
+            return;
+        }
         volume.release();
         host.library.release();
         host.net.shutdownNow();

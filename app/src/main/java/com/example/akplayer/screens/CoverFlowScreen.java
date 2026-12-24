@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 /** Songs or albums browsed as a row of covers. */
@@ -133,7 +134,17 @@ public final class CoverFlowScreen extends Screen {
         }
 
         CoverFlow[] flow = new CoverFlow[1];
-        flow[0] = new CoverFlow(activity, images, covers, selected, new CoverFlow.Listener() {
+        flow[0] = new CoverFlow(activity, new CoverFlow.Covers() {
+            @Override
+            public int count() {
+                return covers.size();
+            }
+
+            @Override
+            public void load(int i, int size, Consumer<Bitmap> ready) {
+                images.bitmap(covers.get(i), size, ready::accept);
+            }
+        }, selected, new CoverFlow.Listener() {
             @Override
             public void selected(int i) {
                 select(i, title, artist);

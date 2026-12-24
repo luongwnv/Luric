@@ -25,6 +25,7 @@ public final class Rows extends BaseAdapter {
     private static final class Row {
         int kind;
         String title, sub, art;
+        android.graphics.drawable.Drawable icon;
         Song song;
         Runnable click, more;
         View view;
@@ -121,7 +122,10 @@ public final class Rows extends BaseAdapter {
         Holder h = (Holder) v.getTag();
         h.title.setText(r.title);
         h.sub.setText(r.sub);
-        if (r.song != null) images.load(h.art, r.song, ui.dp(48));
+        if (r.icon != null) {
+            h.art.setBackground(null);
+            h.art.setImageDrawable(r.icon);
+        } else if (r.song != null) images.load(h.art, r.song, ui.dp(48));
         else images.loadUrl(h.art, r.art, ui.dp(48));
         boolean now = r.song != null && playingKey != null && playingKey.equals(r.song.key());
         h.shade.setVisibility(now ? View.VISIBLE : View.GONE);
@@ -177,6 +181,11 @@ public final class Rows extends BaseAdapter {
         r.click = click;
         r.more = more;
         items.add(r);
+    }
+
+    public void item(String title, String sub, android.graphics.drawable.Drawable icon, Runnable click, Runnable more) {
+        item(title, sub, null, null, click, more);
+        items.get(items.size() - 1).icon = icon;
     }
 
     public void view(View v) {

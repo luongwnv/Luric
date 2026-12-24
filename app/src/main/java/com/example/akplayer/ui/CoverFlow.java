@@ -22,14 +22,22 @@ import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.PathInterpolator;
 
-import com.example.akplayer.playback.ImageLoader;
-import com.example.akplayer.playback.Song;
-
 import java.util.HashMap;
-import java.util.List;
+import java.util.function.Consumer;
 
 /** A swipeable row of CD cases: the selected one faces the front, its neighbours turn towards it. */
 public final class CoverFlow extends View {
+    public interface Covers {
+        int count();
+
+        void load(int i, int size, Consumer<Bitmap> ready);
+
+        /** Shows the pictures alone, without a CD case around them. */
+        default boolean bare() {
+            return false;
+        }
+    }
+
     /** Follows the covers; {@link #target} says where a chosen one lands, or null to grow in place. */
     public interface Listener {
         void selected(int i);
@@ -44,8 +52,7 @@ public final class CoverFlow extends View {
     private static final int WINDOW = 4;
     private static final float ANGLE = 52f;
 
-    private final List<Song> covers;
-    private final ImageLoader images;
+    private final Covers covers;
     private final Listener listener;
     private final HashMap<Integer, Bitmap> art = new HashMap<>();
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -68,9 +75,8 @@ public final class CoverFlow extends View {
     private RectF target;
     private float lift;
 
-    public CoverFlow(Context context, ImageLoader images, List<Song> covers, int start, Listener listener) {
+    public CoverFlow(Context context, Covers covers, int start, Listener listener) {
         super(context);
-        this.images = images;
         this.covers = covers;
         this.listener = listener;
         density = getResources().getDisplayMetrics().density;
@@ -83,7 +89,7 @@ public final class CoverFlow extends View {
     }
 
     private int clampIndex(int i) {
-        return Math.max(0, Math.min(covers.size() - 1, i));
+        return Math.max(0, Math.min(covers.count() - 1, i));
     }
 
     private float scrubTop() {
@@ -99,7 +105,7 @@ public final class CoverFlow extends View {
     }
 
     private float thumbWidth() {
-        return Math.max(26 * density, trackWidth() / covers.size());
+        return Math.max(26 * density, trackWidth() / covers.count());
     }
 
     @Override
@@ -124,9 +130,9 @@ public final class CoverFlow extends View {
     }
 
     private void request(int i) {
-        if (i < 0 || i >= covers.size() || art.containsKey(i)) return;
+        if (i < 0 || i >= covers.count() || art.containsKey(i)) return;
         art.put(i, null);
-        images.bitmap(covers.get(i), Math.round(size), b -> {
+        covers.load(i, Math.round(size), b -> {
             if (b == null || !art.containsKey(i)) return;
             art.put(i, b);
             invalidate();
@@ -178,7 +184,7 @@ public final class CoverFlow extends View {
         float room = trackWidth() - thumbWidth();
         if (room <= 0) return;
         float f = Math.max(0, Math.min(1, (x - trackLeft() - thumbWidth() / 2) / room));
-        moveTo(f * (covers.size() - 1));
+        moveTo(f * (covers.count() - 1));
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -194,7 +200,7 @@ public final class CoverFlow extends View {
                 downX = lastX = e.getX();
                 downPosition = position;
                 dragging = false;
-                scrubbing = covers.size() > 1 && e.getY() > scrubTop();
+                scrubbing = covers.count() > 1 && e.getY() > scrubTop();
                 getParent().requestDisallowInterceptTouchEvent(true);
                 if (scrubbing) scrub(e.getX());
                 return true;
@@ -210,8 +216,8 @@ public final class CoverFlow extends View {
                 }
                 if (dragging) {
                     float step = (lastX - e.getX()) / (size * 1.12f);
-                    boolean beyond = position + step < 0 || position + step > covers.size() - 1;
-                    moveTo(Math.max(-.4f, Math.min(covers.size() - .6f, position + (beyond ? step * .35f : step))));
+                    boolean beyond = position + step < 0 || position + step > covers.count() - 1;
+                    moveTo(Math.max(-.4f, Math.min(covers.count() - .6f, position + (beyond ? step * .35f : step))));
                     lastX = e.getX();
                 }
                 return true;
@@ -299,11 +305,11 @@ public final class CoverFlow extends View {
             drawCase(canvas, near + d);
         }
         drawCase(canvas, near);
-        if (covers.size() > 1 && lift < 1) drawTrack(canvas);
+        if (covers.count() > 1 && lift < 1) drawTrack(canvas);
     }
 
     private void drawCase(Canvas canvas, int i) {
-        if (i < 0 || i >= covers.size()) return;
+        if (i < 0 || i >= covers.count()) return;
         float d = i - position, side = Math.max(-1, Math.min(1, d)), turn = Math.abs(side);
         float x = getWidth() / 2f + side * size * 1.12f + (d - side) * size * .5f;
         if (x < -size || x > getWidth() + size) return;
@@ -326,10 +332,22 @@ public final class CoverFlow extends View {
         canvas.scale(scale, scale);
         camera.save();
         camera.rotateY(-side * ANGLE);
-        if (raised) camera.rotateX(360 * lift);
+        if (raised && !covers.bare()) camera.rotateX(360 * lift);
         camera.getMatrix(matrix);
         camera.restore();
         canvas.concat(matrix);
+
+        if (covers.bare()) {
+            Bitmap icon = art.get(i);
+            if (icon != null) {
+                cover.set(-size * .38f, -size * .38f, size * .38f, size * .38f);
+                picture.setAlpha(Math.round(255 * (1 - .55f * turn)));
+                canvas.drawBitmap(icon, null, cover, picture);
+                picture.setAlpha(255);
+            }
+            canvas.restore();
+            return;
+        }
 
         float half = size / 2, hinge = size * .075f, rim = size * .018f, r = 2 * density;
         box.set(-half - hinge, -half - rim, half + rim, half + rim);
@@ -387,7 +405,7 @@ public final class CoverFlow extends View {
         float y = scrubTop() + 22 * density, left = trackLeft(), h = 1.5f * density;
         fill.setColor(alpha / 4 << 24 | 0xffffff);
         canvas.drawRoundRect(left, y - h, left + trackWidth(), y + h, h, h, fill);
-        float at = Math.max(0, Math.min(1, position / (covers.size() - 1)));
+        float at = Math.max(0, Math.min(1, position / (covers.count() - 1)));
         float start = left + at * (trackWidth() - thumbWidth());
         fill.setColor(alpha << 24 | (scrubbing ? Palette.PLAYER_TEXT : 0xffa4a7ab) & 0xffffff);
         canvas.drawRoundRect(start, y - h * 1.5f, start + thumbWidth(), y + h * 1.5f, h, h, fill);
