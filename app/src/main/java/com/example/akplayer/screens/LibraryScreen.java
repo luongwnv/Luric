@@ -254,7 +254,7 @@ public final class LibraryScreen extends Screen {
         boolean grouped = (category.equals("LOCAL") || category.equals("DOWNLOADS")) && !localView.equals("SONGS"), albums = localView.equals("ALBUMS");
         if (grouped) {
             LinkedHashMap<String, ArrayList<Song>> groups = groups(list, albums);
-            if (albums && category.equals("DOWNLOADS")) {
+            if (albums) {
                 ArrayList<Rows.Tile> tiles = new ArrayList<>();
                 for (Map.Entry<String, ArrayList<Song>> e : groups.entrySet())
                     tiles.add(new Rows.Tile(e.getKey(), e.getValue().get(0).artist, e.getValue(), () -> nav.openGroup(e.getKey(), e.getValue())));
@@ -265,7 +265,7 @@ public final class LibraryScreen extends Screen {
             for (Map.Entry<String, ArrayList<Song>> e : groups.entrySet()) {
                 Song s = e.getValue().get(0);
                 int n = e.getValue().size();
-                rows.item(e.getKey(), albums ? s.artist : n + (n == 1 ? " track" : " tracks"), s, null, () -> nav.openGroup(e.getKey(), e.getValue()), null);
+                rows.item(e.getKey(), n + (n == 1 ? " track" : " tracks"), s, null, () -> nav.openGroup(e.getKey(), e.getValue()), null);
             }
         } else for (int i = 0; i < list.size(); i++) {
             final int index = i;
