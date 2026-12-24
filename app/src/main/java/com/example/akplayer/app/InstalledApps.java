@@ -61,7 +61,7 @@ public final class InstalledApps {
 
     public static List<App> load(Activity a) {
         PackageManager pm = a.getPackageManager();
-        int thumb = Math.round(52 * a.getResources().getDisplayMetrics().density);
+        int thumb = Math.round(68 * a.getResources().getDisplayMetrics().density);
         List<App> apps = new ArrayList<>();
         for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
             String name = r.activityInfo.packageName;

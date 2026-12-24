@@ -46,7 +46,7 @@ public final class AppsScreen extends Screen {
             {"PAGES", "Pages", "A grid that turns sideways"},
             {"GRID", "Grid", "A grid that scrolls down"},
             {"LIST", "List", "Names and versions"}};
-    private static final int CELL_HEIGHT = 96;
+    private static final int CELL_HEIGHT = 124;
 
     private String query = "";
     private FrameLayout body;
@@ -243,7 +243,7 @@ public final class AppsScreen extends Screen {
     }
 
     private int columns() {
-        return activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 7 : 4;
+        return activity.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE ? 6 : 3;
     }
 
     private View pages() {
@@ -309,8 +309,8 @@ public final class AppsScreen extends Screen {
     private View cell() {
         LinearLayout cell = ui.column();
         cell.setGravity(Gravity.CENTER);
-        ui.add(cell, new ImageView(activity), 52, 52);
-        TextView name = ui.text("", 12, Palette.WHITE);
+        ui.add(cell, new ImageView(activity), 68, 68);
+        TextView name = ui.text("", 13, Palette.WHITE);
         name.setGravity(Gravity.CENTER);
         name.setSingleLine();
         name.setEllipsize(TextUtils.TruncateAt.END);
