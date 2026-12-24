@@ -5,6 +5,7 @@ public final class Palette {
     public static final int PANEL = 0xff1c1c1e;
     public static final int LINE = 0xff303033;
     public static final int RED = 0xffb32d39;
+    public static final int LOGO_RED = 0xffcb2036;
     public static final int WHITE = 0xffeeeeef;
     public static final int MUTED = 0xff8e8e93;
     public static final int NAV = 0xff202326;
