@@ -77,7 +77,10 @@ public final class LibraryScreen extends Screen {
         LinearLayout header = ui.row();
         header.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), 0);
         ui.add(header, ui.icon("hamburger", true, host.menu::show, "Menu"), 40, 48);
-        ui.weighted(header, new View(activity));
+        PlayerIcon logo = ui.icon("logo", true, () -> {
+        }, "Luric");
+        logo.setClickable(false);
+        ui.weighted(header, logo);
         ui.add(header, ui.icon("search", true, this::showSearch, "Search"), 40, 48);
         ui.add(root(), header, -1, 56);
         LinearLayout title = ui.row();
