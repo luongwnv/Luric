@@ -172,6 +172,7 @@ public final class LibraryScreen extends Screen {
             ui.add(actions, playAll, -2, 48);
         }
         ui.add(root(), actions, -1, 48);
+        Rows.nowPlaying(pb.currentSong(), pb::isPlaying);
         Rows rows = new Rows(ui, images);
         downloadRows = category.equals("DOWNLOADS") ? rows : null;
         if (downloadRows != null && localView.equals("SONGS")) rows.setBadges(s -> {
