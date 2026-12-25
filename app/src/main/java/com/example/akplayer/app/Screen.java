@@ -39,7 +39,7 @@ public abstract class Screen extends HostComponent {
     protected void playerHeader(String title, View action) {
         LinearLayout header = ui.row();
         header.setPadding(ui.dp(12), 0, ui.dp(12), 0);
-        ui.add(header, ui.icon("logo", true, host.menu::show, "Menu"), 48, 48);
+        ui.add(header, ui.icon("logo-menu", true, host.menu::show, "Menu"), 48, 48);
         TextView heading = ui.text(title.toUpperCase(java.util.Locale.ROOT), 14, Palette.PLAYER_TEXT);
         heading.setGravity(Gravity.CENTER);
         heading.setSingleLine();
