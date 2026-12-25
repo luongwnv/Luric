@@ -31,7 +31,7 @@ public final class ExtensionsPage extends HostComponent {
     }
 
     public void show() {
-        LinearLayout page = host.drawers.open("EXTENSIONS");
+        LinearLayout page = host.drawers.page("EXTENSIONS", host.settings::reopen);
         settingRow(page, "Add repository", "Connect a community extension source", this::addRepositoryPage);
         if (catalog.isEmpty() && !loading) {
             List<ExtensionManager.CatalogEntry> cached = ExtensionManager.cachedCatalog();
