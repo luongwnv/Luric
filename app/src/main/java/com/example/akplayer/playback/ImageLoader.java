@@ -42,6 +42,15 @@ public final class ImageLoader {
     });
     private final LruCache<String, Bitmap> memory;
     private final OkHttpClient http;
+    private final File homeArt;
+    private final ExecutorService saver = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "crimson-art-saver");
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
+    // Artwork addresses never change their picture, so an expired copy is as good as a new one.
+    private static final okhttp3.CacheControl ANY_AGE = new okhttp3.CacheControl.Builder()
+            .maxStale(365, java.util.concurrent.TimeUnit.DAYS).build();
 
     public static synchronized ImageLoader get(Context context) {
         if (instance == null) instance = new ImageLoader(context.getApplicationContext());
@@ -50,6 +59,7 @@ public final class ImageLoader {
 
     private ImageLoader(Context context) {
         this.context = context;
+        homeArt = new File(context.getFilesDir(), "home_art");
         int kb = (int) (Runtime.getRuntime().maxMemory() / 1024 / 8);
         memory = new LruCache<String, Bitmap>(kb) {
             @Override
@@ -103,6 +113,39 @@ public final class ImageLoader {
             if (b != null) memory.put(key, b);
             main.post(() -> done.accept(b));
         });
+    }
+
+    /** Keeps the artwork of the saved Home on disk, and drops what Home no longer shows. */
+    public void keepHomeArt(java.util.Set<String> urls) {
+        saver.execute(() -> {
+            homeArt.mkdirs();
+            java.util.Set<String> wanted = new java.util.HashSet<>();
+            boolean complete = true;
+            for (String url : urls) {
+                File file = homeFile(url);
+                wanted.add(file.getName());
+                if (file.exists()) continue;
+                byte[] bytes = request(url);
+                if (bytes == null || !write(file, bytes)) complete = false;
+            }
+            File[] old = homeArt.listFiles();
+            if (complete && old != null) for (File f : old) if (!wanted.contains(f.getName())) f.delete();
+        });
+    }
+
+    private File homeFile(String url) {
+        return new File(homeArt, okio.ByteString.encodeUtf8(url).sha1().hex());
+    }
+
+    private static boolean write(File file, byte[] bytes) {
+        File part = new File(file.getPath() + ".part");
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(part)) {
+            out.write(bytes);
+        } catch (Exception e) {
+            part.delete();
+            return false;
+        }
+        return part.renameTo(file);
     }
 
     private interface Decoder {
@@ -246,16 +289,29 @@ public final class ImageLoader {
     }
 
     private Bitmap download(String url, int px) {
-        try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
+        File saved = homeFile(url);
+        if (saved.exists()) {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(saved.getPath(), bounds);
+            Bitmap b = BitmapFactory.decodeFile(saved.getPath(), sampled(bounds, px));
+            if (b != null) return b;
+        }
+        byte[] bytes = request(url);
+        if (bytes == null) return null;
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sampled(bounds, px));
+    }
+
+    private byte[] request(String url) {
+        try (Response response = http.newCall(new Request.Builder().url(url).cacheControl(ANY_AGE).build()).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
                 android.util.Log.w("Art", "HTTP " + response.code() + " " + url);
                 return null;
             }
-            byte[] bytes = response.body().bytes();
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sampled(bounds, px));
+            return response.body().bytes();
         } catch (Exception e) {
             android.util.Log.w("Art", "download failed " + url + ": " + e);
             return null;

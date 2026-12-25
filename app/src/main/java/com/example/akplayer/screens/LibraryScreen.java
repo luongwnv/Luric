@@ -327,6 +327,7 @@ public final class LibraryScreen extends Screen {
         List<Song> history = pb.store.history();
         if (homeSections == null && homeError == null && !homeSkipCache) {
             homeSections = PageCache.sections(HOME_KEY);
+            if (homeSections != null) keepArt(homeSections);
             if (homeSections != null && !PageCache.isFresh(HOME_KEY)) loadHome(true);
         }
         if (homeSections == null) {
@@ -359,6 +360,7 @@ public final class LibraryScreen extends Screen {
             try {
                 loaded = withQuickPicks(YouTube.home());
                 changed = PageCache.putSections(HOME_KEY, loaded);
+                keepArt(loaded);
             } catch (Exception e) {
                 err = e.getMessage();
             }
@@ -376,6 +378,16 @@ public final class LibraryScreen extends Screen {
                 if (!silent && nav.isHomeShown() && category.equals("HOME")) refreshHome();
             });
         });
+    }
+
+    private void keepArt(List<Section> sections) {
+        java.util.Set<String> urls = new java.util.LinkedHashSet<>();
+        for (Section s : sections)
+            for (OnlineItem item : s.items)
+                if (item.thumbnail != null) urls.add(YouTube.sized(item.thumbnail, ui.dp(s.carousel && !s.rows ? 128 : 48)));
+        for (Song s : pb.store.history())
+            if (s.artUrl != null) urls.add(YouTube.sized(s.artUrl, ui.dp(128)));
+        images.keepHomeArt(urls);
     }
 
     private List<Section> withQuickPicks(List<Section> home) {
