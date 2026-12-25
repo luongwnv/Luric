@@ -274,13 +274,12 @@ public class PlayerIcon extends View {
                 p.setStrokeWidth(1.9f);
                 p.setStrokeCap(Paint.Cap.ROUND);
                 if (icon.equals("logo-back")) {
-                    canvas.drawLine(-14, -7, -21, 0, p);
-                    canvas.drawLine(-21, 0, -14, 7, p);
+                    canvas.drawLine(-16.5f, -6.5f, -23, 0, p);
+                    canvas.drawLine(-23, 0, -16.5f, 6.5f, p);
                 } else {
-                    for (int y = -5; y <= 5; y += 5) canvas.drawLine(-21.5f, y, -13, y, p);
+                    for (int y = -5; y <= 5; y += 5) canvas.drawLine(-23, y, -15.5f, y, p);
                 }
-                canvas.translate(5.5f, 0);
-                canvas.scale(.86f, .86f);
+                canvas.translate(4, 0);
             case "logo":
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(Palette.WHITE);

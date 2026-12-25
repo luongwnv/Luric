@@ -241,6 +241,10 @@ final class LyricsPanel extends HostComponent {
         if (!lyricsVisible || lyrics == null || !lyrics.synced || lyricsLines == null || lyricsScroll == null
                 || karaoke == null || lineViews == null)
             return;
+        if (host.drawers.isMoving()) {
+            lyricsScroll.postOnAnimation(lyricsTick);
+            return;
+        }
         long at = pb.position() + 120;
         int i = lyrics.indexAt(at);
         int count = karaoke.length;

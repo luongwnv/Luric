@@ -36,6 +36,21 @@ public final class Drawers {
         }
     }
 
+    private boolean moving;
+
+    public boolean isMoving() {
+        return moving;
+    }
+
+    // The panel is opaque, so whatever lies under it need not be drawn.
+    private void hideUnderPanel(boolean hide) {
+        FrameLayout frame = host.nav.frame();
+        if (frame == null) return;
+        android.graphics.Rect seen = hide ? new android.graphics.Rect(drawerPanel.getWidth(), 0, frame.getWidth(), frame.getHeight()) : null;
+        for (int i = 0; i < frame.getChildCount(); i++)
+            if (frame.getChildAt(i) != drawerOverlay) frame.getChildAt(i).setClipBounds(seen);
+    }
+
     private Page top() {
         return pages.isEmpty() ? null : pages.get(pages.size() - 1);
     }
@@ -87,6 +102,7 @@ public final class Drawers {
         drawerOverlay = null;
         drawerPanel = null;
         drag = null;
+        moving = false;
         pages.clear();
     }
 
@@ -104,7 +120,9 @@ public final class Drawers {
         drag = null;
         host.handler.removeCallbacks(drawerTimeout);
         host.nav.external().setQueueOpen(false);
+        moving = false;
         if (drawerOverlay != null) {
+            hideUnderPanel(false);
             drawerOverlay.animate().cancel();
             if (drawerPanel != null) drawerPanel.animate().cancel();
             host.nav.frame().removeView(drawerOverlay);
@@ -126,6 +144,8 @@ public final class Drawers {
             return;
         }
         drawerClosing = true;
+        moving = false;
+        hideUnderPanel(false);
         final FrameLayout overlay = drawerOverlay;
         final FrameLayout panel = drawerPanel;
         final FrameLayout parent = host.nav.frame();
@@ -208,7 +228,9 @@ public final class Drawers {
         panel.setTranslationX(-panelParams.width);
         drawerOverlay.setAlpha(0f);
         drawerOverlay.animate().alpha(1f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        panel.animate().translationX(0f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        panel.animate().translationX(0f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> {
+            if (drawerPanel == panel && !drawerClosing) hideUnderPanel(true);
+        }).start();
         Page first = new Page(title);
         pages.add(first);
         return build(first, back, 0);
@@ -356,6 +378,7 @@ public final class Drawers {
     // Ends any slide at once, leaving only the page on top in view.
     private void settle() {
         drag = null;
+        moving = false;
         for (int i = drawerPanel.getChildCount() - 1; i >= 0; i--) {
             View v = drawerPanel.getChildAt(i);
             v.animate().cancel();
@@ -368,6 +391,7 @@ public final class Drawers {
     }
 
     private void place(Page over, Page under, float x) {
+        moving = true;
         over.view.setVisibility(View.VISIBLE);
         under.view.setVisibility(View.VISIBLE);
         over.view.setTranslationX(x);
