@@ -19,6 +19,8 @@
 - Albums in Downloads and Local show as large covers, two to a row.
 - A shorter menu, without the pages the Home tabs already open.
 - The sleep timer is now in Settings and shows the time left.
+- Home keeps its artwork, so it opens complete even without a connection.
+- Swipe right in Settings to step back a page.
 
 See the [release notes](https://github.com/luongwnv/Luric/releases/tag/v1.0.7) for everything that changed.
 
