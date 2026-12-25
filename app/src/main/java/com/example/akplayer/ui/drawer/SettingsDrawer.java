@@ -26,11 +26,11 @@ public final class SettingsDrawer extends HostComponent {
     }
 
     public void show() {
-        settingsPage(host.drawers.open("SETTINGS"));
+        settingsPage(host.drawers.page("SETTINGS", host.menu::show));
     }
 
-    private void reopen() {
-        settingsPage(host.drawers.page("SETTINGS", null));
+    void reopen() {
+        settingsPage(host.drawers.page("SETTINGS", host.menu::show, true));
     }
 
     private void settingsPage(LinearLayout list) {

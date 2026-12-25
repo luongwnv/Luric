@@ -134,8 +134,39 @@ public final class Drawers {
     }
 
     public LinearLayout open(String title) {
+        return open(title, null);
+    }
+
+    private LinearLayout open(String title, Runnable back) {
         removeDrawerImmediately();
         drawerOverlay = new FrameLayout(activity) {
+            private float downX, downY;
+            private boolean swiped;
+
+            @Override
+            public boolean onInterceptTouchEvent(android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    downX = event.getX();
+                    downY = event.getY();
+                    swiped = false;
+                } else if (currentBack != null && !swiped && event.getPointerCount() == 1) {
+                    float dx = event.getX() - downX;
+                    if (dx > ui.dp(36) && dx > 2 * Math.abs(event.getY() - downY)) {
+                        swiped = true;
+                        Runnable back = currentBack;
+                        post(() -> {
+                            if (currentBack == back && !drawerClosing) back.run();
+                        });
+                    }
+                }
+                return swiped;
+            }
+
+            @Override
+            public boolean onTouchEvent(android.view.MotionEvent event) {
+                return swiped || super.onTouchEvent(event);
+            }
+
             @Override
             public boolean dispatchTouchEvent(android.view.MotionEvent event) {
                 if (drawerClosing) return true;
@@ -160,7 +191,7 @@ public final class Drawers {
         drawerOverlay.setAlpha(0f);
         drawerOverlay.animate().alpha(1f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         panel.animate().translationX(0f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        header(panel, title, null);
+        header(panel, title, back);
         ui.divider(panel);
         ScrollView scroll = new ScrollView(activity);
         LinearLayout list = ui.column();
@@ -240,9 +271,12 @@ public final class Drawers {
     }
 
     public LinearLayout page(String title, Runnable back) {
-        boolean sub = back != null;
-        if (drawerPanel == null) {
-            LinearLayout list = open(title);
+        return page(title, back, back == null);
+    }
+
+    public LinearLayout page(String title, Runnable back, boolean returning) {
+        if (drawerPanel == null || drawerClosing) {
+            LinearLayout list = open(title, back);
             currentBack = back;
             currentTitle = title;
             return list;
@@ -258,7 +292,7 @@ public final class Drawers {
         scroll.addView(list);
         drawerPanel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         list.setAlpha(0f);
-        list.setTranslationX(ui.dp(sub ? 24 : -24));
+        list.setTranslationX(ui.dp(returning ? -24 : 24));
         list.animate().alpha(1f).translationX(0f).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         return list;
     }
