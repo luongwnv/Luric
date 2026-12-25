@@ -236,8 +236,8 @@ public final class Drawers {
     private void header(LinearLayout panel, String title, Runnable back) {
         LinearLayout head = ui.row();
         head.setPadding(ui.dp(12), 0, ui.dp(12), 0);
-        if (back != null) ui.add(head, ui.icon("back", true, back, "Back"), 48, 48);
-        else ui.add(head, ui.icon("logo", true, () -> {
+        if (back != null) ui.add(head, ui.icon("logo-back", true, back, "Back"), 48, 48);
+        else ui.add(head, ui.icon(appName().equals(title) ? "logo" : "logo-menu", true, () -> {
             if (appName().equals(title)) close();
             else host.menu.show();
         }, "Menu"), 48, 48);

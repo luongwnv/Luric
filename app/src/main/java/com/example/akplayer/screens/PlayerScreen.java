@@ -179,7 +179,7 @@ public final class PlayerScreen extends Screen {
         backdrop(cover, external);
         LinearLayout header = ui.row();
         header.setPadding(ui.dp(12), 0, ui.dp(12), 0);
-        ui.add(header, ui.icon("logo", true, host.menu::show, "Menu"), 48, 48);
+        ui.add(header, ui.icon("logo-menu", true, host.menu::show, "Menu"), 48, 48);
         TextView format = ui.text(source, 14, Palette.PLAYER_TEXT);
         format.setGravity(Gravity.CENTER);
         format.setSingleLine();
