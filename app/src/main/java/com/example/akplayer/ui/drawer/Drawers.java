@@ -21,22 +21,36 @@ public final class Drawers {
     private final Ui ui;
     private FrameLayout drawerOverlay;
     private FrameLayout drawerPanel;
-    private LinearLayout page;
-    private final java.util.ArrayList<String> trail = new java.util.ArrayList<>();
+    // Pages stay in the panel, hidden, so stepping back has the one before ready to show.
+    private final java.util.ArrayList<Page> pages = new java.util.ArrayList<>();
     private Drag drag;
+
+    private static final class Page {
+        final String title;
+        Runnable back;
+        LinearLayout view;
+        ScrollView scroll;
+
+        Page(String title) {
+            this.title = title;
+        }
+    }
+
+    private Page top() {
+        return pages.isEmpty() ? null : pages.get(pages.size() - 1);
+    }
     private boolean drawerClosing;
-    private Runnable currentBack;
-    private String currentTitle;
     private final Runnable drawerTimeout = this::onTimeout;
 
     // System back mirrors the header's top-left button: a sub-page steps up one
     // level, a root below the menu returns to the menu, and the menu itself closes.
     public boolean back() {
-        if (currentBack != null) {
-            currentBack.run();
+        Page top = top();
+        if (top != null && top.back != null) {
+            stepBack();
             return true;
         }
-        if (currentTitle != null && !appName().equals(currentTitle)) {
+        if (top != null && !appName().equals(top.title)) {
             host.menu.show();
             return true;
         }
@@ -73,7 +87,7 @@ public final class Drawers {
         drawerOverlay = null;
         drawerPanel = null;
         drag = null;
-        page = null;
+        pages.clear();
     }
 
     public void cancelTimeout() {
@@ -86,11 +100,8 @@ public final class Drawers {
 
     private void removeDrawerImmediately() {
         drawerClosing = false;
-        currentBack = null;
-        currentTitle = null;
-        trail.clear();
+        pages.clear();
         drag = null;
-        page = null;
         host.handler.removeCallbacks(drawerTimeout);
         host.nav.external().setQueueOpen(false);
         if (drawerOverlay != null) {
@@ -159,10 +170,11 @@ public final class Drawers {
                     downY = event.getY();
                     return false;
                 }
-                if (action != android.view.MotionEvent.ACTION_MOVE || currentBack == null) return false;
+                if (action != android.view.MotionEvent.ACTION_MOVE || top() == null || top().back == null) return false;
                 float dx = event.getX() - downX;
                 if (dx < slop || dx < 1.5f * Math.abs(event.getY() - downY)) return false;
-                new Drag(event.getX());
+                if (pages.size() > 1) drag = new Drag(event.getX());
+                else post(Drawers.this::back);
                 return true;
             }
 
@@ -197,22 +209,22 @@ public final class Drawers {
         drawerOverlay.setAlpha(0f);
         drawerOverlay.animate().alpha(1f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         panel.animate().translationX(0f).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        currentBack = back;
-        currentTitle = title;
-        trail.add(title);
-        return build(title, back, 0);
+        Page first = new Page(title);
+        pages.add(first);
+        return build(first, back, 0);
     }
 
-    private LinearLayout build(String title, Runnable back, int at) {
-        page = ui.column();
-        page.setBackgroundColor(Palette.NAV);
-        header(page, title, back);
-        ui.divider(page);
-        ScrollView scroll = new ScrollView(activity);
+    private LinearLayout build(Page page, Runnable back, int at) {
+        page.back = back;
+        page.view = ui.column();
+        page.view.setBackgroundColor(Palette.NAV);
+        header(page.view, page.title, back == null ? null : this::stepBack);
+        ui.divider(page.view);
+        page.scroll = new ScrollView(activity);
         LinearLayout list = ui.column();
-        scroll.addView(list);
-        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        drawerPanel.addView(page, at, new FrameLayout.LayoutParams(-1, -1));
+        page.scroll.addView(list);
+        page.view.addView(page.scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        drawerPanel.addView(page.view, at, new FrameLayout.LayoutParams(-1, -1));
         return list;
     }
 
@@ -290,104 +302,129 @@ public final class Drawers {
         list.getChildAt(list.getChildCount() - 2).setOnClickListener(v -> action.run());
     }
 
-    // A title already on the trail means stepping back to it; the same title again is a refresh in place.
+    // A title already open means stepping back to it; the one on top again is a refresh in place.
     public LinearLayout page(String title, Runnable back) {
         if (drawerPanel == null || drawerClosing) return openPanel(title, back);
         host.nav.external().setQueueOpen(false);
         resetTimeout();
-        LinearLayout old = page;
-        boolean refresh = title.equals(currentTitle);
-        int seen = trail.indexOf(title);
-        currentBack = back;
-        currentTitle = title;
-        if (seen >= 0) trail.subList(seen + 1, trail.size()).clear();
-        else trail.add(title);
-        if (drag != null && drag.starting) return build(title, back, 0);
-        drag = null;
-        for (int i = drawerPanel.getChildCount() - 1; i >= 0; i--) {
-            View v = drawerPanel.getChildAt(i);
-            v.animate().cancel();
-            if (v != old) drawerPanel.removeView(v);
+        settle();
+        Page old = top(), next = null;
+        for (Page p : pages) if (p.title.equals(title)) next = p;
+        boolean returning = next != null;
+        if (returning) {
+            pages.subList(pages.indexOf(next) + 1, pages.size()).clear();
+            int at = drawerPanel.indexOfChild(next.view), y = next.scroll.getScrollY();
+            drawerPanel.removeView(next.view);
+            LinearLayout list = build(next, back, at);
+            ScrollView scroll = next.scroll;
+            if (y > 0) scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override
+                public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                    v.removeOnLayoutChangeListener(this);
+                    scroll.scrollTo(0, y);
+                }
+            });
+            if (next != old) slide(next, old, true);
+            return list;
         }
-        old.setTranslationX(0);
-        if (refresh) {
-            drawerPanel.removeView(old);
-            return build(title, back, 0);
-        }
-        float width = drawerPanel.getWidth();
-        LinearLayout list = build(title, back, seen >= 0 ? 0 : 1);
-        LinearLayout next = page;
-        next.setTranslationX(seen >= 0 ? -width * UNDER : width);
-        next.postOnAnimation(() -> {
-            if (next.getParent() == null || old.getParent() == null) return;
-            slide(next, 0, SLIDE_MS, null);
-            slide(old, seen >= 0 ? width : -width * UNDER, SLIDE_MS, old);
-        });
+        next = new Page(title);
+        pages.add(next);
+        LinearLayout list = build(next, back, drawerPanel.getChildCount());
+        slide(next, old, false);
         return list;
+    }
+
+    /** Shows the page before this one, then lets it catch up with whatever changed. */
+    private void stepBack() {
+        Page old = top();
+        if (old == null || drawerClosing) return;
+        if (pages.size() < 2) {
+            old.back.run();
+            return;
+        }
+        resetTimeout();
+        settle();
+        pages.remove(old);
+        Page under = top();
+        place(old, under, 0);
+        finish(old, under, true, SLIDE_MS, old.back);
     }
 
     private static final int SLIDE_MS = 240;
     private static final float UNDER = .25f;
 
-    private static void slide(View v, float to, int ms, View gone) {
-        v.animate().translationX(to).setDuration(ms).withLayer()
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
-                .withEndAction(gone == null ? null : () -> {
-                    if (gone.getParent() != null) ((FrameLayout) gone.getParent()).removeView(gone);
-                }).start();
+    // Ends any slide at once, leaving only the page on top in view.
+    private void settle() {
+        drag = null;
+        for (int i = drawerPanel.getChildCount() - 1; i >= 0; i--) {
+            View v = drawerPanel.getChildAt(i);
+            v.animate().cancel();
+            v.setTranslationX(0);
+            boolean kept = false;
+            for (Page p : pages) kept |= p.view == v;
+            if (!kept) drawerPanel.removeView(v);
+            else v.setVisibility(v == top().view ? View.VISIBLE : View.INVISIBLE);
+        }
+    }
+
+    private void place(Page over, Page under, float x) {
+        over.view.setVisibility(View.VISIBLE);
+        under.view.setVisibility(View.VISIBLE);
+        over.view.setTranslationX(x);
+        under.view.setTranslationX((x - drawerPanel.getWidth()) * UNDER);
+    }
+
+    // Starts once the new page has been laid out, so that work does not eat into the slide.
+    private void slide(Page next, Page old, boolean returning) {
+        Page over = returning ? old : next, under = returning ? next : old;
+        place(over, under, returning ? 0 : drawerPanel.getWidth());
+        next.view.postOnAnimation(() -> {
+            if (top() == next && next.view.getParent() != null) finish(over, under, returning, SLIDE_MS, null);
+        });
+    }
+
+    private void finish(Page over, Page under, boolean away, int ms, Runnable after) {
+        float width = drawerPanel.getWidth();
+        android.view.animation.Interpolator ease = new android.view.animation.DecelerateInterpolator(1.6f);
+        under.view.animate().translationX(away ? 0 : -width * UNDER).setDuration(ms).withLayer().setInterpolator(ease).withEndAction(null).start();
+        over.view.animate().translationX(away ? width : 0).setDuration(ms).withLayer().setInterpolator(ease).withEndAction(() -> {
+            if (drawerPanel == null || drawerClosing || over.view.getParent() != drawerPanel) return;
+            settle();
+            if (after != null) after.run();
+        }).start();
     }
 
     /** The page following the finger, with the one before it uncovered beneath. */
     private final class Drag {
-        private final LinearLayout top = page, under;
-        private final Runnable back = currentBack;
-        private final String title = currentTitle;
-        private final java.util.ArrayList<String> path = new java.util.ArrayList<>(trail);
+        private final Page over = top(), under = pages.get(pages.size() - 2);
         private final float startX, width = drawerPanel.getWidth();
         private final android.view.VelocityTracker speed = android.view.VelocityTracker.obtain();
-        boolean starting = true;
 
         Drag(float x) {
+            settle();
             startX = x;
-            for (int i = drawerPanel.getChildCount() - 1; i >= 0; i--) {
-                View v = drawerPanel.getChildAt(i);
-                v.animate().cancel();
-                if (v != top) drawerPanel.removeView(v);
-            }
-            drag = this;
-            back.run();
-            starting = false;
-            under = page;
-            place(0);
-        }
-
-        private void place(float x) {
-            top.setTranslationX(x);
-            if (under != top) under.setTranslationX((x - width) * UNDER);
+            place(over, under, 0);
+            over.view.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            under.view.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         }
 
         void move(android.view.MotionEvent event) {
             speed.addMovement(event);
             float x = Math.max(0, Math.min(width, event.getX() - startX));
             int action = event.getActionMasked();
-            if (action == android.view.MotionEvent.ACTION_MOVE) place(x);
+            if (action == android.view.MotionEvent.ACTION_MOVE) place(over, under, x);
             if (action != android.view.MotionEvent.ACTION_UP && action != android.view.MotionEvent.ACTION_CANCEL) return;
             speed.computeCurrentVelocity(1000);
             float v = speed.getXVelocity();
             speed.recycle();
             drag = null;
-            if (under == top) return;
+            over.view.setLayerType(View.LAYER_TYPE_NONE, null);
+            under.view.setLayerType(View.LAYER_TYPE_NONE, null);
             boolean go = action == android.view.MotionEvent.ACTION_UP && (v > ui.dp(400) || x > width * .4f && v > -ui.dp(200));
             float left = go ? width - x : x;
             int ms = (int) Math.max(90, Math.min(SLIDE_MS, 1000 * left / Math.max(Math.abs(v), width * 3)));
-            slide(top, go ? width : 0, ms, go ? top : null);
-            slide(under, go ? 0 : -width * UNDER, ms, go ? null : under);
-            if (go) return;
-            page = top;
-            currentBack = back;
-            currentTitle = title;
-            trail.clear();
-            trail.addAll(path);
+            if (go) pages.remove(over);
+            finish(over, under, go, ms, go ? over.back : null);
         }
     }
 }
