@@ -21,10 +21,10 @@ public final class MenuDrawer extends HostComponent {
         host.drawers.item(list, "Playing from other apps", nav::showExternal);
         host.drawers.item(list, "Equalizer", nav::showEqualizer);
         host.drawers.item(list, "AMP", nav::showAmp);
-        host.drawers.item(list, "Settings", host.settings::show);
+        host.drawers.link(list, "Settings", host.settings::show);
         host.drawers.item(list, "Refresh library", host.library::request);
-        host.drawers.item(list, "About", () -> {
-            LinearLayout about = host.drawers.open("ABOUT");
+        host.drawers.link(list, "About", () -> {
+            LinearLayout about = host.drawers.page("ABOUT", this::show);
             TextView info = ui.text("Luric is an independent music player made for Hi-Res players.", 14, Palette.MUTED);
             info.setPadding(ui.dp(24), ui.dp(16), ui.dp(24), 0);
             ui.add(about, info, -1, -2);
