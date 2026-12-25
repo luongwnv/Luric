@@ -115,22 +115,35 @@ public final class ImageLoader {
         });
     }
 
-    /** Keeps the artwork of the saved Home on disk, and drops what Home no longer shows. */
-    public void keepHomeArt(java.util.Set<String> urls) {
+    /** Keeps the saved Home's artwork on disk by address, with the playlist to borrow a cover from if it is gone. */
+    public void keepHomeArt(java.util.Map<String, String> art) {
         saver.execute(() -> {
             homeArt.mkdirs();
             java.util.Set<String> wanted = new java.util.HashSet<>();
             boolean complete = true;
-            for (String url : urls) {
+            for (java.util.Map.Entry<String, String> e : art.entrySet()) {
+                String url = e.getKey();
                 File file = homeFile(url);
                 wanted.add(file.getName());
                 if (file.exists()) continue;
                 byte[] bytes = request(url);
+                if (bytes == GONE && e.getValue() != null) bytes = firstCover(e.getValue());
                 if (bytes == null || !write(file, bytes)) complete = false;
             }
             File[] old = homeArt.listFiles();
             if (complete && old != null) for (File f : old) if (!wanted.contains(f.getName())) f.delete();
         });
+    }
+
+    private byte[] firstCover(String playlist) {
+        try {
+            for (com.example.akplayer.online.Section s : YouTube.browse(playlist, null).sections)
+                for (com.example.akplayer.online.OnlineItem item : s.items)
+                    if (item.thumbnail != null) return request(YouTube.sized(item.thumbnail, 256));
+            return GONE;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private File homeFile(String url) {
@@ -298,18 +311,21 @@ public final class ImageLoader {
             if (b != null) return b;
         }
         byte[] bytes = request(url);
-        if (bytes == null) return null;
+        if (bytes == null || bytes == GONE) return null;
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sampled(bounds, px));
     }
 
+    // Saved as an empty file, so a picture the server no longer has is not asked for again.
+    private static final byte[] GONE = new byte[0];
+
     private byte[] request(String url) {
         try (Response response = http.newCall(new Request.Builder().url(url).cacheControl(ANY_AGE).build()).execute()) {
             if (!response.isSuccessful() || response.body() == null) {
                 android.util.Log.w("Art", "HTTP " + response.code() + " " + url);
-                return null;
+                return response.code() == 404 || response.code() == 410 ? GONE : null;
             }
             return response.body().bytes();
         } catch (Exception e) {

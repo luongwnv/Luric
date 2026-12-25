@@ -381,12 +381,12 @@ public final class LibraryScreen extends Screen {
     }
 
     private void keepArt(List<Section> sections) {
-        java.util.Set<String> urls = new java.util.LinkedHashSet<>();
+        Map<String, String> urls = new LinkedHashMap<>();
         for (Section s : sections)
             for (OnlineItem item : s.items)
-                if (item.thumbnail != null) urls.add(YouTube.sized(item.thumbnail, ui.dp(s.carousel && !s.rows ? 128 : 48)));
+                if (item.thumbnail != null) urls.put(YouTube.sized(item.thumbnail, ui.dp(s.carousel && !s.rows ? 128 : 48)), OnlineItem.PLAYLIST.equals(item.type) ? item.browseId : null);
         for (Song s : pb.store.history())
-            if (s.artUrl != null) urls.add(YouTube.sized(s.artUrl, ui.dp(128)));
+            if (s.artUrl != null) urls.put(YouTube.sized(s.artUrl, ui.dp(128)), null);
         images.keepHomeArt(urls);
     }
 
